@@ -177,21 +177,81 @@ const IS_PRODUCTION_CONTEXT = process.env.CONTEXT === 'production'
 // for the web stream), so no manual page_view is sent here — that would
 // count each page twice. The build-time prerender blocks Google's requests
 // (scripts/prerender.mjs), so building the site never records visits.
+//
+// gtag.js itself (~545 KB of script) is loaded only after the page has loaded
+// and the browser is idle — or at the visitor's first interaction, if sooner —
+// so it never competes with the site's own start-up. Everything it needs is
+// queued in dataLayer meanwhile and sent when it arrives:
+//  - the landing page view, queued straight away with the landing page's own
+//    URL and title (config's automatic page view is off, so it's sent once);
+//  - any in-app navigation made before gtag.js has started, queued with that
+//    page's URL and title (read once the app has set it). From the moment
+//    gtag.js is running, enhanced measurement counts navigations itself and
+//    this stops, so nothing is counted twice.
+// The snippet sits at the end of <head> so the page title is already set.
 const GA_MEASUREMENT_ID = 'G-D4KZJ0KB59'
 const googleAnalyticsPlugin = {
   name: 'google-analytics',
   transformIndexHtml(html) {
     if (!IS_PRODUCTION_CONTEXT) return html
     const tag = `
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}"></script>
+    <!-- Google tag (gtag.js), loaded after the page is interactive -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      if (/(^|\\.)wraptorsdubai\\.com$/.test(location.hostname)) gtag('config', '${GA_MEASUREMENT_ID}');
+      if (/(^|\\.)wraptorsdubai\\.com$/.test(location.hostname)) {
+        gtag('config', '${GA_MEASUREMENT_ID}', { send_page_view: false });
+        gtag('event', 'page_view', { page_location: location.href, page_title: document.title });
+        (function () {
+          // In-app navigations before gtag.js has started (it replaces dataLayer.push once running).
+          var last = location.href;
+          function gtagRunning() { return window.dataLayer.push !== Array.prototype.push; }
+          function onNavigate() {
+            var url = location.href;
+            if (url === last || gtagRunning()) return;
+            last = url;
+            var sent = false, observer = null;
+            function send() {
+              if (sent) return;
+              sent = true;
+              if (observer) observer.disconnect();
+              gtag('event', 'page_view', { page_location: url, page_title: document.title });
+            }
+            var title = document.querySelector('title');
+            if (title && window.MutationObserver) {
+              observer = new MutationObserver(send);
+              observer.observe(title, { childList: true, characterData: true, subtree: true });
+            }
+            setTimeout(send, 1500);
+          }
+          var pushState = history.pushState;
+          history.pushState = function () { var r = pushState.apply(this, arguments); onNavigate(); return r; };
+          addEventListener('popstate', onNavigate);
+        })();
+        (function () {
+          var loaded = false;
+          var events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+          function load() {
+            if (loaded) return;
+            loaded = true;
+            events.forEach(function (e) { removeEventListener(e, load, true); });
+            var s = document.createElement('script');
+            s.async = true;
+            s.src = 'https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}';
+            document.head.appendChild(s);
+          }
+          function whenIdle() {
+            if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 2000 });
+            else setTimeout(load, 1000);
+          }
+          events.forEach(function (e) { addEventListener(e, load, { capture: true, passive: true }); });
+          if (document.readyState === 'complete') whenIdle();
+          else addEventListener('load', whenIdle, { once: true });
+        })();
+      }
     </script>`
-    return html.replace('<head>', `<head>${tag}`)
+    return html.replace('</head>', `${tag}\n  </head>`)
   },
 }
 
