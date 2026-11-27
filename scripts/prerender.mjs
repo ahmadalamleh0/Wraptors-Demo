@@ -242,9 +242,15 @@ async function main() {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
     const scriptsLoaded = new Set();
+    // Chunks the app deliberately loads late. The prerender mounts them
+    // straight away (so their markup is in the static HTML), but visitors'
+    // browsers must not preload them: GlobalLocations.jsx only loads the
+    // globe when its section nears the viewport.
+    const DEFERRED_CHUNKS = [/^\/assets\/TacticalGlobe-[^/]+\.js$/];
     page.on('request', (req) => {
       if (req.resourceType() !== 'script') return;
       const url = new URL(req.url());
+      if (DEFERRED_CHUNKS.some((re) => re.test(url.pathname))) return;
       if (url.origin === BASE && url.pathname.startsWith('/assets/')) scriptsLoaded.add(url.pathname);
     });
 
