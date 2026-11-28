@@ -40,6 +40,7 @@ import mobileFrontBumper    from '../../mobile assests/front_bumber_new.png';
 import mobileFendersMirrors from '../../mobile assests/ChatGPT Image Jun 15, 2026, 12_38_30 PM.png';
 import mobileDoorsRear      from '../../mobile assests/ChatGPT Image Jun 15, 2026, 12_36_02 PM.png';
 import mobileRearBumper     from '../../mobile assests/Rear.png';
+import { PAGE_SEO } from '../data/pageSeo';
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -488,8 +489,8 @@ function LayerBreakdown() {
 
 export default function PPFPage() {
   useDocumentMeta(
-    'PPF Dubai | Paint Protection Film in Al Quoz | Wraptors',
-    'PPF in Dubai at the Wraptors studio in Al Quoz: clear and colour paint protection film, from front-end coverage to full-body protection against road debris and sun.',
+    PAGE_SEO['/services/ppf/'].title,
+    PAGE_SEO['/services/ppf/'].description,
     `${SITE_URL}/services/ppf/`
   );
 

@@ -6,6 +6,7 @@ import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useStructuredData } from '../lib/useStructuredData';
 import { ARTICLES, CATEGORIES, SITE_URL, getCategoryBySlug } from '../data/articles';
 import { ARTICLE_IMAGES } from '../data/articleImages';
+import { PAGE_SEO } from '../data/pageSeo';
 
 function ArticleCard({ article }) {
   const category = getCategoryBySlug(article.category);
@@ -33,10 +34,10 @@ export default function LearnHub() {
   const canonicalUrl = activeCategory ? `${SITE_URL}/learn/category/${activeCategory.slug}/` : `${SITE_URL}/learn/`;
 
   useDocumentMeta(
-    activeCategory ? `${activeCategory.label} Guides | Wraptors Learn` : 'Wraptors Learn — Vehicle Wrap, PPF, Ceramic & Tint Guides',
+    activeCategory ? `${activeCategory.label} Guides | Wraptors Learn` : PAGE_SEO['/learn/'].title,
     activeCategory
       ? `Wraptors guides on ${activeCategory.label.toLowerCase()} — practical, no-nonsense answers for Dubai vehicle owners.`
-      : "The Wraptors knowledge library — practical guides on vehicle wraps, paint protection film, ceramic coating and window tint for Dubai vehicle owners.",
+      : PAGE_SEO['/learn/'].description,
     canonicalUrl
   );
 

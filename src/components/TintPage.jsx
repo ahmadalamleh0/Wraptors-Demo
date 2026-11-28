@@ -24,11 +24,12 @@ import showcase2 from '../../Wraptors Media/730833602_18409686271146462_94927576
 // section — no overlay text, side by side on every breakpoint.
 import carPairFront from '../../Wraptors Media/636983396_18390307630146462_1142490732151252287_n.jpg';
 import carPairRear  from '../../Wraptors Media/637197397_18390307717146462_680395002076213247_n.jpg';
+import { PAGE_SEO } from '../data/pageSeo';
 
 export default function TintPage() {
   useDocumentMeta(
-    'Window Tint Dubai | Ceramic Car Window Tinting | Wraptors',
-    'Car window tinting in Dubai at the Wraptors studio in Al Quoz: ceramic window film chosen for heat rejection, UV protection and privacy, fitted cleanly.',
+    PAGE_SEO['/services/tint/'].title,
+    PAGE_SEO['/services/tint/'].description,
     `${SITE_URL}/services/tint/`
   );
 

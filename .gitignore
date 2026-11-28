@@ -25,3 +25,6 @@ dist-ssr
 
 # Nested standalone repositories / unrelated projects
 Toronto Buffing/
+
+# CMS: uploaded images downloaded by scripts/cms-export.mjs at build time
+src/data/generated/media/

@@ -7,6 +7,7 @@ import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { useStructuredData } from '../lib/useStructuredData';
 import { SITE_URL } from '../lib/siteConfig';
 import { TEAM_MEMBERS } from '../data/team';
+import { PAGE_SEO } from '../data/pageSeo';
 
 const PRINCIPLES = [
   {
@@ -27,8 +28,8 @@ const PRINCIPLES = [
   },
 ];
 
-const SEO_TITLE = 'About Wraptors — Built Different. Since Day One.';
-const SEO_DESCRIPTION = 'How Wraptors grew from a single automotive customization shop into an international brand with studios across multiple markets, including Wraptors Dubai.';
+const SEO_TITLE = PAGE_SEO['/about/'].title;
+const SEO_DESCRIPTION = PAGE_SEO['/about/'].description;
 
 // Brand story page — kept deliberately concise per design brief. Team roster
 // is data-driven (src/data/team.js) so real photography/bios can be dropped

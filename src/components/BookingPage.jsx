@@ -8,11 +8,12 @@ import { useStructuredData } from '../lib/useStructuredData';
 import { SITE_URL } from '../lib/siteConfig';
 import { BOOKING_SERVICES } from '../data/bookingOptions';
 import { buildBookingWhatsAppMessage, buildWhatsAppUrl } from '../lib/whatsappEnquiry';
+import { PAGE_SEO } from '../data/pageSeo';
 
 const WHATSAPP_URL = buildWhatsAppUrl("Hi Wraptors, I'd like to book a consultation.");
 
-const SEO_TITLE = 'Book A Consultation — Wraptors Dubai';
-const SEO_DESCRIPTION = 'Book a consultation or visit with Wraptors Dubai. Tell us about your vehicle, what you’re interested in, and when you’d like to come by — no account required.';
+const SEO_TITLE = PAGE_SEO['/book/'].title;
+const SEO_DESCRIPTION = PAGE_SEO['/book/'].description;
 
 const EMPTY_FORM = {
   year: '',

@@ -8,11 +8,12 @@ import { useStructuredData } from '../lib/useStructuredData';
 import { SITE_URL } from '../lib/siteConfig';
 import { buildFranchiseWhatsAppMessage, buildWhatsAppUrl } from '../lib/whatsappEnquiry';
 import { submitToWeb3Forms } from '../lib/web3forms';
+import { PAGE_SEO } from '../data/pageSeo';
 
 const WHATSAPP_URL = buildWhatsAppUrl("Hi Wraptors, I'd like to ask about franchising.");
 
-const SEO_TITLE = 'Franchise With Wraptors | Wraptors Dubai';
-const SEO_DESCRIPTION = 'Bring the Wraptors brand to your market. Explore franchise opportunities for premium vehicle wraps, PPF, ceramic coating and automotive styling.';
+const SEO_TITLE = PAGE_SEO['/franchise/'].title;
+const SEO_DESCRIPTION = PAGE_SEO['/franchise/'].description;
 
 const EMPTY_FORM = {
   name: '',

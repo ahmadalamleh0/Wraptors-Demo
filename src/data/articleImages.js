@@ -45,6 +45,11 @@ import ceramicBentleyRain from '../../Wraptors Media/SEO/466695333_1833231512214
 // ── Tint — visible dark film on glass ──
 import tintAudiRS from '../../Wraptors Media/SEO/730941504_18409686289146462_8126761517611540665_n.jpg';
 
+// Images uploaded in the CMS and used by published content (keys "cms-…").
+// The build export downloads them into src/data/generated/media/, so they go
+// through the same image optimisation as the photos above.
+import { CMS_IMAGES } from './generated/cmsImages.generated.js';
+
 export const ARTICLE_IMAGES = {
   wraps1, wraps2, wraps3,
   ppf1, ppf2, ppf3,
@@ -79,4 +84,6 @@ export const ARTICLE_IMAGES = {
   tint2: tintAudiRS,
   tint3: wrapsGhostPairB,
   tint4: wrapsGhostPairA,
+
+  ...CMS_IMAGES,
 };

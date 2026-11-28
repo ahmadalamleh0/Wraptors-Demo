@@ -1,0 +1,180 @@
+{
+  "article": [
+    "title",
+    "slug",
+    "category",
+    "relatedService",
+    "seoTitle",
+    "metaDescription",
+    "excerpt",
+    "heroImageKey",
+    "heroImageAlt",
+    "publishDate",
+    "updatedDate",
+    "featured",
+    "intro",
+    "sections",
+    "faqs",
+    "relatedArticles",
+    "relatedGeo",
+    "alsoSee",
+    "canonicalUrl",
+    "ogTitle",
+    "ogDescription",
+    "ogImageKey",
+    "noindex"
+  ],
+  "article.alsoSee[]": [
+    "label",
+    "to"
+  ],
+  "article.faqs[]": [
+    "q",
+    "a"
+  ],
+  "article.sections[]": [
+    "heading",
+    "image",
+    "imageAlt",
+    "imageDecorative",
+    "body"
+  ],
+  "article_category": [
+    "slug",
+    "label",
+    "relatedService"
+  ],
+  "focus_page": [
+    "slug",
+    "published",
+    "parent",
+    "quoteService",
+    "heroMedia",
+    "seoTitle",
+    "metaDescription",
+    "serviceName",
+    "eyebrow",
+    "headline",
+    "supportingLine",
+    "intro",
+    "sections",
+    "process",
+    "faqs",
+    "disclaimer",
+    "canonicalUrl",
+    "ogTitle",
+    "ogDescription",
+    "noindex"
+  ],
+  "focus_page.faqs[]": [
+    "q",
+    "a"
+  ],
+  "focus_page.intro": [
+    "kicker",
+    "statement",
+    "description"
+  ],
+  "focus_page.parent": [
+    "label",
+    "path"
+  ],
+  "focus_page.process": [
+    "eyebrow",
+    "heading",
+    "steps"
+  ],
+  "focus_page.process.steps[]": [
+    "n",
+    "title",
+    "desc"
+  ],
+  "focus_page.sections[]": [
+    "heading",
+    "body",
+    "points",
+    "links"
+  ],
+  "focus_page.sections[].links[]": [
+    "label",
+    "to"
+  ],
+  "location": [
+    "locationName",
+    "slug",
+    "isPhysicalStudio",
+    "primaryKeyword",
+    "secondaryKeywords",
+    "seoTitle",
+    "metaDescription",
+    "h1",
+    "eyebrow",
+    "heroCopy",
+    "localAngleHeading",
+    "localAngle",
+    "trustHeading",
+    "services",
+    "whyWraptorsLocal",
+    "faqs",
+    "relatedAreas",
+    "featuredOnHomepage",
+    "homepageDisplayOrder",
+    "canonicalUrl",
+    "ogTitle",
+    "ogDescription",
+    "noindex"
+  ],
+  "location.faqs[]": [
+    "q",
+    "a"
+  ],
+  "location.services[]": [
+    "id",
+    "title",
+    "description"
+  ],
+  "location.whyWraptorsLocal": [
+    "title",
+    "description"
+  ],
+  "page_seo": [
+    "title",
+    "description"
+  ],
+  "redirect": [
+    "from",
+    "to",
+    "status",
+    "force",
+    "active",
+    "source",
+    "locked"
+  ],
+  "service_details": [
+    "serviceName",
+    "projects",
+    "path",
+    "eyebrow",
+    "heading",
+    "lead",
+    "items",
+    "links"
+  ],
+  "service_details.items[]": [
+    "heading",
+    "body",
+    "links"
+  ],
+  "service_details.items[].links[]": [
+    "label",
+    "to"
+  ],
+  "service_details.links[]": [
+    "label",
+    "to"
+  ],
+  "service_faqs[]": [
+    "q",
+    "a"
+  ]
+}

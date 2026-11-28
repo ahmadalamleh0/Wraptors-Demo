@@ -42,6 +42,7 @@ import cw2 from '../../Wraptors Media/commercial/commercial_wrapping(2).jpeg';
 import cw3 from '../../Wraptors Media/commercial/Comercial_wrapping(new3).jpeg';
 import cw4 from '../../Wraptors Media/commercial/WhatsApp Image 2026-09-20 at 12.56.20 PM.jpeg';
 import cw5 from '../../Wraptors Media/commercial/695705239_18403186552146462_7052859159874241461_n.jpg';
+import { PAGE_SEO } from '../data/pageSeo';
 
 // Reusable process system (see ServiceProcess.jsx) — this data shape is
 // what later gets swapped per service (PPF, Ceramic, Tint, Starlight,
@@ -72,8 +73,8 @@ const PROCESS_STEPS = [
 
 export default function WrapsPage() {
   useDocumentMeta(
-    'Car Wrapping Dubai | Luxury Colour Change Wraps | Wraptors',
-    'Car wrapping in Dubai at the Wraptors studio in Al Quoz: colour changes in gloss, satin or matte, partial wraps and chrome delete, installed around the vehicle.',
+    PAGE_SEO['/services/wraps/'].title,
+    PAGE_SEO['/services/wraps/'].description,
     `${SITE_URL}/services/wraps/`
   );
 

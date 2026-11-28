@@ -19,6 +19,7 @@ import gallery2    from '../../Starlight(5).jpeg';
 import gallery3    from '../../Starlight(6).jpeg';
 import gallery4    from '../../Starlight(7).jpeg';
 import editorialImg from '../../photoshotstar.jpeg';
+import { PAGE_SEO } from '../data/pageSeo';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -395,8 +396,8 @@ export default function StarlightPage() {
   const previewRef = useRef(null);
 
   useDocumentMeta(
-    'Starlight Headliner Dubai | Custom Fibre-Optic Ceiling | Wraptors',
-    'Bespoke fibre-optic starlight headliners installed in Dubai — thousands of hand-laid stars, custom colour and density, built to order at the Wraptors Al Quoz studio.',
+    PAGE_SEO['/services/starlight/'].title,
+    PAGE_SEO['/services/starlight/'].description,
     `${SITE_URL}/services/starlight/`
   );
 

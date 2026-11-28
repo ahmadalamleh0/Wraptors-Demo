@@ -17,6 +17,8 @@ import { ARTICLES, CATEGORIES } from '../../src/data/articles.js';
 import { LOCATIONS } from '../../src/data/geoLocations.js';
 import { FOCUS_PAGES, SERVICE_DETAILS } from '../../src/data/serviceSeo.js';
 import { SERVICE_FAQS } from '../../src/data/serviceFaqs.js';
+import { PAGE_SEO } from '../../src/data/pageSeo.js';
+import { contentToRecords, parseRedirectsFile, recordsToContent } from '../../scripts/cms/lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const db = new PGlite();
@@ -85,37 +87,15 @@ await sys(`insert into private.cms_users (clerk_user_id, label, role, active) va
   ('user_admin1', 'Owner', 'admin', true), ('user_editor1', 'SEO specialist', 'seo_editor', true),
   ('user_former1', 'Former editor', 'seo_editor', false)`);
 
-// Seed the real content as one published snapshot, validating every record.
-const legacyRedirects = readFileSync(join(ROOT, 'public/_redirects'), 'utf8').split('\n')
-  .map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-  .map((l) => l.split(/\s+/)).filter(([from]) => from !== '/*')
-  .map(([from, to, status], i) => ({ from, to, status: Number(status), position: i + 1 }));
-
-const seed = [];
-ARTICLES.forEach((d, i) => seed.push(['article', d.slug, d, i]));
-CATEGORIES.forEach((d, i) => seed.push(['article_category', d.slug, d, i]));
-LOCATIONS.forEach((d, i) => seed.push(['location', d.slug, d, i]));
-FOCUS_PAGES.forEach((d, i) => seed.push(['focus_page', d.slug, d, i]));
-Object.entries(SERVICE_DETAILS).forEach(([k, d], i) => seed.push(['service_details', k, d, i]));
-Object.entries(SERVICE_FAQS).forEach(([k, d], i) => seed.push(['service_faqs', k, d, i]));
-seed.push(['page_seo', '/services/wraps/', { title: 'Car Wrapping Dubai | Luxury Colour Change Wraps | Wraptors', description: 'Car wrapping in Dubai.' }, 0]);
-legacyRedirects.forEach((r) => seed.push(['redirect', r.from.endsWith('/') ? r.from : `${r.from}/`,
-  { from: r.from, to: r.to, status: r.status, force: false, active: true, source: 'legacy', locked: true }, r.position]));
-
-const seedErrors = [];
-const manifest = {};
-for (const [type, key, data, sort] of seed) {
-  try { await sys(`select private.validate_record($1, $2, $3::jsonb)`, [type, key, JSON.stringify(data)]); }
-  catch (e) { seedErrors.push(`${type} ${key}: ${e.message}`); continue; }
-  const [{ id }] = await sys(`insert into public.cms_records (content_type, record_key, data, state, sort_order, created_by, updated_by)
-    values ($1, $2, $3::jsonb, 'published', $4, 'seed', 'seed') returning id`, [type, key, JSON.stringify(data), sort]);
-  const [{ id: rev }] = await sys(`insert into public.cms_revisions (record_id, content_type, record_key, data, sort_order, kind, created_by)
-    values ($1, $2, $3, $4::jsonb, $5, 'seed', 'seed') returning id`, [id, type, key, JSON.stringify(data), sort]);
-  await sys(`update public.cms_records set current_revision_id = $2, published_revision_id = $2 where id = $1`, [id, rev]);
-  manifest[id] = rev;
-}
-await sys(`insert into public.cms_publications (kind, manifest, created_by) values ('seed', $1::jsonb, 'seed')`, [JSON.stringify(manifest)]);
-console.log(`Seeded ${Object.keys(manifest).length} records (${seedErrors.length} rejected).\n`);
+// Seed the real content through the real import path (cms_seed_import, as the
+// service role), exactly as scripts/cms-seed.mjs does.
+const SEED_CONTENT = { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, PAGE_SEO,
+  REDIRECTS: parseRedirectsFile(readFileSync(join(ROOT, 'public/_redirects'), 'utf8')) };
+const SEED_RECORDS = contentToRecords(SEED_CONTENT);
+const dryRun = await rpc1('service', `select public.cms_seed_import($1::jsonb, false)`, [JSON.stringify(SEED_RECORDS)]);
+const seeded = await rpc1('service', `select public.cms_seed_import($1::jsonb, true)`, [JSON.stringify(SEED_RECORDS)]);
+const seedErrors = seeded.errors.map((e) => `${e.type} ${e.key}: ${e.error}`);
+console.log(`Seeded ${seeded.inserted} records (${seedErrors.length} rejected; dry run counted ${dryRun.toInsert}).\n`);
 
 const rec = async (type, key) => (await sys(
   `select * from public.cms_records where content_type = $1 and record_key = $2 and state <> 'deleted'`, [type, key]))[0];
@@ -130,6 +110,38 @@ const A_LEAF = 'test-archive-article';
 console.log('Seed');
 await test('every real record passes database validation', async () => {
   assert.deepEqual(seedErrors, []);
+  assert.equal(seeded.inserted, SEED_RECORDS.length);
+  assert.equal(dryRun.applied, false);
+  assert.equal(dryRun.toInsert, SEED_RECORDS.length);
+});
+await test('the dry run wrote nothing and the seed is one published snapshot', async () => {
+  assert.equal((await sys(`select count(*)::int n from public.cms_publications`))[0].n, 1);
+  assert.equal((await sys(`select count(*)::int n from public.cms_records where state = 'published'`))[0].n, SEED_RECORDS.length);
+});
+await test('seeding again changes nothing; differing content is reported, never overwritten', async () => {
+  const again = await rpc1('service', `select public.cms_seed_import($1::jsonb, true)`, [JSON.stringify(SEED_RECORDS)]);
+  assert.equal(again.applied, false); assert.equal(again.unchanged, SEED_RECORDS.length); assert.deepEqual(again.conflicts, []);
+  const changed = SEED_RECORDS.map((r) => (r.type === 'article' && r.key === ARTICLES[0].slug ? { ...r, data: { ...r.data, title: 'Other' } } : r));
+  const conflict = await rpc1('service', `select public.cms_seed_import($1::jsonb, true)`, [JSON.stringify(changed)]);
+  assert.equal(conflict.conflicts.length, 1);
+  assert.equal((await sys(`select data->>'title' t from public.cms_records where record_key = $1`, [ARTICLES[0].slug]))[0].t, ARTICLES[0].title);
+  const bad = await rpc1('service', `select public.cms_seed_import($1::jsonb, true)`,
+    [JSON.stringify([...SEED_RECORDS, { type: 'article', key: 'broken', data: { title: 'x' }, sort: 1 }])]);
+  assert.equal(bad.applied, false); assert.equal(bad.errors.length, 1);
+  denied(await as('admin', `select public.cms_seed_import('[]'::jsonb, true)`));
+});
+await test('export round trip: published records rebuild the site data modules byte for byte', async () => {
+  const ex = await exported();
+  assert.equal(ex.records.length, ex.manifestSize);
+  const back = recordsToContent(ex.records, SEED_CONTENT);
+  for (const k of Object.keys(SEED_CONTENT)) assert.equal(JSON.stringify(back[k]), JSON.stringify(SEED_CONTENT[k]), k);
+  assert.equal(ex.minCounts.redirect_legacy, 15);
+});
+await test('export floors: admin-only, with a fresh second factor', async () => {
+  denied(await as('editor', `select public.cms_set_export_floor('article', 0)`));
+  denied(await as('adminStale', `select public.cms_set_export_floor('article', 0)`));
+  denied(await as('admin', `select public.cms_set_export_floor('nonsense', 1)`), 'CM422');
+  allowed(await as('admin', `select public.cms_set_export_floor('article', 1)`));
 });
 await test('anon export of the seed equals the source modules exactly', async () => {
   const ex = await exported();
@@ -157,7 +169,7 @@ await test('only the intended functions are executable by anon and authenticated
     'public.cms_save', 'public.cms_create', 'public.cms_archive', 'public.cms_unarchive', 'public.cms_delete', 'public.cms_change_slug',
     'public.cms_pending_changes', 'public.cms_request_publish', 'public.cms_restore_revision', 'public.cms_republish_revision',
     'public.cms_restore_publication', 'public.cms_register_media', 'public.cms_set_media_alt', 'public.cms_set_image_alt',
-    'public.cms_delete_media']);
+    'public.cms_delete_media', 'public.cms_set_export_floor']);
   assert.deepEqual(rows.filter((r) => r.anon && !anonOk.has(r.f)).map((r) => r.f), []);
   assert.deepEqual(rows.filter((r) => r.authd && !authOk.has(r.f)).map((r) => r.f), []);
 });

@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prerender.mjs",
+    "build": "node scripts/cms-export.mjs && vite build && node scripts/prerender.mjs && node scripts/cms-postbuild.mjs",
     "postinstall": "playwright install chromium",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:cms-db": "node supabase/tests/cms-db.test.mjs"
+    "test:cms-db": "node supabase/tests/cms-db.test.mjs",
+    "cms:seed": "node scripts/cms-seed.mjs",
+    "cms:export": "node scripts/cms-export.mjs",
+    "cms:users": "node scripts/cms-users.mjs",
+    "verify:build": "node scripts/verify-build.mjs"
   },
   "dependencies": {
     "gsap": "^3.15.0",
