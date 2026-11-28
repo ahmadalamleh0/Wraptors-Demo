@@ -1,0 +1,459 @@
+// CMS database security and workflow tests.
+//
+// Runs every migration in supabase/migrations on a fresh in-memory Postgres
+// (PGlite, no network, no Docker), seeds it with the real Wraptors content
+// from src/data plus the 15 legacy redirects, then checks the role matrix,
+// the MFA enforcement, publishing, export, restore and media rules from the
+// approved plan (S1-S5) by calling the RPCs as each kind of caller.
+//
+//   npm run test:cms-db
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+import { ARTICLES, CATEGORIES } from '../../src/data/articles.js';
+import { LOCATIONS } from '../../src/data/geoLocations.js';
+import { FOCUS_PAGES, SERVICE_DETAILS } from '../../src/data/serviceSeo.js';
+import { SERVICE_FAQS } from '../../src/data/serviceFaqs.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const db = new PGlite();
+
+// ── Callers ───────────────────────────────────────────────────────────────────
+const tok = (sub, fva = [1, 1], extra = {}) => ({ sub, role: 'authenticated', fva, ...extra });
+const WHO = {
+  anon:        { role: 'anon', claims: { role: 'anon' } },
+  service:     { role: 'service_role', claims: { role: 'service_role' } },
+  admin:       { role: 'authenticated', claims: tok('user_admin1') },
+  adminStale:  { role: 'authenticated', claims: tok('user_admin1', [40, 40]) },
+  editor:      { role: 'authenticated', claims: tok('user_editor1', [2, 2]) },
+  editorNoMfa: { role: 'authenticated', claims: tok('user_editor1', [2, -1]) },
+  editorNoFva: { role: 'authenticated', claims: { sub: 'user_editor1', role: 'authenticated' } },
+  pending:     { role: 'authenticated', claims: tok('user_editor1', [2, 2], { sts: 'pending' }) },
+  inactive:    { role: 'authenticated', claims: tok('user_former1') },
+  stranger:    { role: 'authenticated', claims: tok('user_stranger1') },
+  wrongClaim:  { role: 'authenticated', claims: { sub: 'user_editor1', role: 'anon', fva: [1, 1] } },
+};
+
+async function as(who, sql, params = []) {
+  const w = WHO[who];
+  await db.exec('reset role');
+  await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(w.claims)]);
+  await db.exec(`set role ${w.role}`);
+  try {
+    const r = await db.query(sql, params);
+    return { ok: true, rows: r.rows, affected: r.affectedRows };
+  } catch (e) {
+    return { ok: false, code: e.code, message: e.message };
+  } finally {
+    await db.exec('reset role');
+    await db.query(`select set_config('request.jwt.claims', '', false)`);
+  }
+}
+const sys = async (sql, params = []) => (await db.query(sql, params)).rows;
+const rpc1 = async (who, sql, params) => {
+  const r = await as(who, sql, params);
+  if (!r.ok) throw new Error(`${who}: ${r.code} ${r.message}`);
+  return Object.values(r.rows[0] ?? {})[0];
+};
+
+// ── Tiny runner ───────────────────────────────────────────────────────────────
+let passed = 0;
+const failures = [];
+async function test(name, fn) {
+  try { await fn(); passed++; console.log(`  ok   ${name}`); }
+  catch (e) { failures.push(name); console.log(`  FAIL ${name}\n       ${e.message.split('\n').join('\n       ')}`); }
+}
+const denied = (r, code = '42501') => {
+  assert.equal(r.ok, false, `expected refusal ${code}, got success`);
+  assert.equal(r.code, code, `expected ${code}, got ${r.code}: ${r.message}`);
+};
+const allowed = (r) => assert.equal(r.ok, true, `expected success, got ${r.code}: ${r.message}`);
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+await db.exec(readFileSync(join(ROOT, 'supabase/tests/supabase-stub.sql'), 'utf8'));
+const migrations = readdirSync(join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+for (const file of migrations) {
+  try { await db.exec(readFileSync(join(ROOT, 'supabase/migrations', file), 'utf8')); }
+  catch (e) { console.error(`Migration ${file} failed: ${e.message}`); process.exit(1); }
+}
+console.log(`Applied ${migrations.length} migrations.`);
+
+await sys(`insert into private.cms_users (clerk_user_id, label, role, active) values
+  ('user_admin1', 'Owner', 'admin', true), ('user_editor1', 'SEO specialist', 'seo_editor', true),
+  ('user_former1', 'Former editor', 'seo_editor', false)`);
+
+// Seed the real content as one published snapshot, validating every record.
+const legacyRedirects = readFileSync(join(ROOT, 'public/_redirects'), 'utf8').split('\n')
+  .map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+  .map((l) => l.split(/\s+/)).filter(([from]) => from !== '/*')
+  .map(([from, to, status], i) => ({ from, to, status: Number(status), position: i + 1 }));
+
+const seed = [];
+ARTICLES.forEach((d, i) => seed.push(['article', d.slug, d, i]));
+CATEGORIES.forEach((d, i) => seed.push(['article_category', d.slug, d, i]));
+LOCATIONS.forEach((d, i) => seed.push(['location', d.slug, d, i]));
+FOCUS_PAGES.forEach((d, i) => seed.push(['focus_page', d.slug, d, i]));
+Object.entries(SERVICE_DETAILS).forEach(([k, d], i) => seed.push(['service_details', k, d, i]));
+Object.entries(SERVICE_FAQS).forEach(([k, d], i) => seed.push(['service_faqs', k, d, i]));
+seed.push(['page_seo', '/services/wraps/', { title: 'Car Wrapping Dubai | Luxury Colour Change Wraps | Wraptors', description: 'Car wrapping in Dubai.' }, 0]);
+legacyRedirects.forEach((r) => seed.push(['redirect', r.from.endsWith('/') ? r.from : `${r.from}/`,
+  { from: r.from, to: r.to, status: r.status, force: false, active: true, source: 'legacy', locked: true }, r.position]));
+
+const seedErrors = [];
+const manifest = {};
+for (const [type, key, data, sort] of seed) {
+  try { await sys(`select private.validate_record($1, $2, $3::jsonb)`, [type, key, JSON.stringify(data)]); }
+  catch (e) { seedErrors.push(`${type} ${key}: ${e.message}`); continue; }
+  const [{ id }] = await sys(`insert into public.cms_records (content_type, record_key, data, state, sort_order, created_by, updated_by)
+    values ($1, $2, $3::jsonb, 'published', $4, 'seed', 'seed') returning id`, [type, key, JSON.stringify(data), sort]);
+  const [{ id: rev }] = await sys(`insert into public.cms_revisions (record_id, content_type, record_key, data, sort_order, kind, created_by)
+    values ($1, $2, $3, $4::jsonb, $5, 'seed', 'seed') returning id`, [id, type, key, JSON.stringify(data), sort]);
+  await sys(`update public.cms_records set current_revision_id = $2, published_revision_id = $2 where id = $1`, [id, rev]);
+  manifest[id] = rev;
+}
+await sys(`insert into public.cms_publications (kind, manifest, created_by) values ('seed', $1::jsonb, 'seed')`, [JSON.stringify(manifest)]);
+console.log(`Seeded ${Object.keys(manifest).length} records (${seedErrors.length} rejected).\n`);
+
+const rec = async (type, key) => (await sys(
+  `select * from public.cms_records where content_type = $1 and record_key = $2 and state <> 'deleted'`, [type, key]))[0];
+const exported = async () => rpc1('anon', `select public.cms_export_published()`);
+const exportedData = async (type, key) => (await exported()).records.find((r) => r.type === type && r.key === key)?.data;
+
+const A1 = ARTICLES[0].slug;                         // car-wrap-dubai-summer-heat
+const A_REFERENCED = ARTICLES.find((a) => ARTICLES.some((b) => b.relatedArticles.includes(a.slug))).slug;
+const A_LEAF = 'test-archive-article';
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+console.log('Seed');
+await test('every real record passes database validation', async () => {
+  assert.deepEqual(seedErrors, []);
+});
+await test('anon export of the seed equals the source modules exactly', async () => {
+  const ex = await exported();
+  assert.equal(ex.records.filter((r) => r.type === 'article').length, ARTICLES.length);
+  for (const a of ARTICLES) assert.deepEqual(ex.records.find((r) => r.type === 'article' && r.key === a.slug).data, a);
+  for (const l of LOCATIONS) assert.deepEqual(ex.records.find((r) => r.type === 'location' && r.key === l.slug).data, l);
+  for (const f of FOCUS_PAGES) assert.deepEqual(ex.records.find((r) => r.type === 'focus_page' && r.key === f.slug).data, f);
+  for (const [k, v] of Object.entries(SERVICE_FAQS)) assert.deepEqual(ex.records.find((r) => r.type === 'service_faqs' && r.key === k).data, v);
+  assert.equal(ex.records.filter((r) => r.type === 'redirect' && r.data.source === 'legacy').length, 15);
+});
+
+console.log('\nS1 access and MFA');
+await test('RLS is on for every CMS table, public and private', async () => {
+  const rows = await sys(`select n.nspname || '.' || c.relname t, c.relrowsecurity rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and ((n.nspname = 'public' and c.relname like 'cms\\_%') or n.nspname = 'private')`);
+  assert.ok(rows.length >= 13);
+  assert.deepEqual(rows.filter((r) => !r.rls).map((r) => r.t), []);
+});
+await test('only the intended functions are executable by anon and authenticated', async () => {
+  const rows = await sys(`select n.nspname || '.' || p.proname f,
+      has_function_privilege('anon', p.oid, 'EXECUTE') anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') authd
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')`);
+  const anonOk = new Set(['public.cms_export_published', 'public.cms_record_deploy_event']);
+  const authOk = new Set(['public.cms_export_published', 'private.cms_role', 'private.media_purgeable', 'public.get_my_cms_access',
+    'public.cms_save', 'public.cms_create', 'public.cms_archive', 'public.cms_unarchive', 'public.cms_delete', 'public.cms_change_slug',
+    'public.cms_pending_changes', 'public.cms_request_publish', 'public.cms_restore_revision', 'public.cms_republish_revision',
+    'public.cms_restore_publication', 'public.cms_register_media', 'public.cms_set_media_alt', 'public.cms_set_image_alt',
+    'public.cms_delete_media']);
+  assert.deepEqual(rows.filter((r) => r.anon && !anonOk.has(r.f)).map((r) => r.f), []);
+  assert.deepEqual(rows.filter((r) => r.authd && !authOk.has(r.f)).map((r) => r.f), []);
+});
+await test('anon cannot read content tables or call write RPCs', async () => {
+  denied(await as('anon', `select * from public.cms_records limit 1`));
+  denied(await as('anon', `select public.cms_save(gen_random_uuid(), '{}'::jsonb, 1)`));
+  denied(await as('anon', `select * from private.cms_users`));
+});
+await test('get_my_cms_access reports each caller correctly', async () => {
+  const acc = async (w) => rpc1(w, `select public.get_my_cms_access()`);
+  assert.equal((await acc('stranger')).member, false);
+  assert.equal((await acc('editorNoMfa')).mfaOk, false);
+  assert.equal((await acc('editorNoMfa')).role, null);
+  assert.equal((await acc('pending')).role, null);
+  assert.equal((await acc('inactive')).role, null);
+  assert.equal((await acc('editor')).role, 'seo_editor');
+  assert.equal((await acc('admin')).freshMfa, true);
+  assert.equal((await acc('adminStale')).freshMfa, false);
+  assert.equal((await acc('adminStale')).role, 'admin');
+});
+for (const who of ['stranger', 'editorNoMfa', 'editorNoFva', 'pending', 'inactive', 'wrongClaim']) {
+  await test(`${who}: no reads, no writes, no publish, no uploads`, async () => {
+    const r = await as(who, `select count(*)::int n from public.cms_records`);
+    allowed(r); assert.equal(r.rows[0].n, 0);
+    const a = await rec('article', A1);
+    denied(await as(who, `select public.cms_save($1, $2::jsonb, $3)`, [a.id, JSON.stringify(a.data), a.current_revision_id]));
+    denied(await as(who, `select public.cms_request_publish()`));
+    denied(await as(who, `select public.cms_pending_changes()`));
+    denied(await as(who, `insert into storage.objects (bucket_id, name) values ('cms-media', '11111111-1111-1111-1111-111111111111/x.jpg')`));
+  });
+}
+await test('private user table is unreachable for signed-in members', async () => {
+  denied(await as('admin', `select * from private.cms_users`));
+});
+await test('user management is service-role only, with a last-admin guard', async () => {
+  denied(await as('admin', `select * from public.cms_admin_list_users()`));
+  denied(await as('anon', `select public.cms_admin_upsert_user('user_x1', 'x', 'admin')`));
+  allowed(await as('service', `select * from public.cms_admin_list_users()`));
+  denied(await as('service', `select public.cms_admin_upsert_user('user_admin1', 'Owner', 'seo_editor')`));
+  denied(await as('service', `select public.cms_admin_set_user_active('user_admin1', false)`));
+  allowed(await as('service', `select public.cms_admin_upsert_user('user_temp1', 'Temp', 'seo_editor')`));
+  allowed(await as('service', `select public.cms_admin_remove_user('user_temp1')`));
+});
+
+console.log('\nRole matrix');
+await test('editor saves an article; a stale revision is refused (CM409)', async () => {
+  const a = await rec('article', A1);
+  const r = await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [a.id, JSON.stringify({ ...a.data, seoTitle: 'Edited title | Wraptors' }), a.current_revision_id]);
+  allowed(r);
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [a.id, JSON.stringify({ ...a.data, seoTitle: 'Second edit' }), a.current_revision_id]), 'CM409');
+});
+await test('editor may edit location SEO but not admin-only location fields', async () => {
+  const l = await rec('location', 'jbr');
+  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [l.id, JSON.stringify({ ...l.data, metaDescription: 'New description for JBR.' }), l.current_revision_id]));
+  const l2 = await rec('location', 'jbr');
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [l2.id, JSON.stringify({ ...l2.data, isPhysicalStudio: !l2.data.isPhysicalStudio }), l2.current_revision_id]));
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [l2.id, JSON.stringify({ ...l2.data, featuredOnHomepage: !l2.data.featuredOnHomepage }), l2.current_revision_id]));
+});
+await test('editor may toggle focus-page visibility but not parent or hero media', async () => {
+  const f = await rec('focus_page', 'porsche-ppf');
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [f.id, JSON.stringify({ ...f.data, parent: { label: 'X', path: '/services/ppf/' } }), f.current_revision_id]));
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [f.id, JSON.stringify({ ...f.data, heroMedia: 'starfield' }), f.current_revision_id]));
+  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [f.id, JSON.stringify({ ...f.data, published: false }), f.current_revision_id]));
+});
+await test('editor creates articles but not locations; cannot delete', async () => {
+  const draft = { ...ARTICLES[1], slug: 'test-draft-article', title: 'Test draft', relatedArticles: [] };
+  allowed(await as('editor', `select public.cms_create('article', $1::jsonb)`, [JSON.stringify(draft)]));
+  denied(await as('editor', `select public.cms_create('location', $1::jsonb)`, [JSON.stringify({ ...LOCATIONS[0], slug: 'new-area' })]));
+  const a = await rec('article', 'test-draft-article');
+  denied(await as('editor', `select public.cms_delete($1, $2)`, [a.id, a.current_revision_id]));
+});
+await test('archiving refuses records other content still references (CM423)', async () => {
+  const a = await rec('article', A_REFERENCED);
+  denied(await as('editor', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]), 'CM423');
+});
+await test('validation: unknown field, wrong type, off-site canonical, slug via save, homepage SEO', async () => {
+  const a = await rec('article', A1);
+  const save = (d) => as('editor', `select public.cms_save($1, $2::jsonb, $3)`, [a.id, JSON.stringify(d), a.current_revision_id]);
+  denied(await save({ ...a.data, bogus: 1 }), 'CM422');
+  denied(await save({ ...a.data, featured: 'yes' }), 'CM422');
+  denied(await save({ ...a.data, canonicalUrl: 'https://example.com/x/' }), 'CM422');
+  denied(await save({ ...a.data, slug: 'sneaky-new-slug' }), 'CM422');
+  denied(await save({ ...a.data, publishDate: '17/09/2026' }), 'CM422');
+  denied(await as('admin', `select public.cms_create('page_seo', '{"title":"x","description":"y"}'::jsonb, '/')`), 'CM422');
+  denied(await as('admin', `select public.cms_create('focus_page', $1::jsonb)`,
+    [JSON.stringify({ ...FOCUS_PAGES[0], slug: 'wraps' })]), 'CM422');
+});
+await test('service FAQs: editor edits and adds but cannot remove; admin can', async () => {
+  const f = await rec('service_faqs', 'wraps');
+  const edited = f.data.map((x, i) => (i === 0 ? { ...x, a: `${x.a} (edited)` } : x));
+  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`, [f.id, JSON.stringify(edited), f.current_revision_id]));
+  const f2 = await rec('service_faqs', 'wraps');
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`, [f2.id, JSON.stringify(edited.slice(1)), f2.current_revision_id]));
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [f2.id, JSON.stringify([...edited, { q: '', a: 'x' }]), f2.current_revision_id]), 'CM422');
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`, [f2.id, JSON.stringify(edited.slice(1)), f2.current_revision_id]));
+});
+await test('legacy redirects: editor refused; admin needs a fresh second factor', async () => {
+  const r = await rec('redirect', '/blog/');
+  const changed = JSON.stringify({ ...r.data, to: '/learn/category/vehicle-wraps/' });
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`, [r.id, changed, r.current_revision_id]));
+  const stale = await as('adminStale', `select public.cms_save($1, $2::jsonb, $3)`, [r.id, changed, r.current_revision_id]);
+  denied(stale); assert.match(stale.message, /verify your second factor/);
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`, [r.id, JSON.stringify(r.data), r.current_revision_id]));
+});
+await test('manual redirects: valid one accepted; shadowing, unknown target, chain and duplicate refused', async () => {
+  const mk = (from, to) => as('editor', `select public.cms_create('redirect', $1::jsonb)`,
+    [JSON.stringify({ from, to, status: 301, force: false, active: true, source: 'legacy', locked: true })]);
+  allowed(await mk('/old-tint-page/', '/services/tint/'));
+  const created = await rec('redirect', '/old-tint-page/');
+  assert.equal(created.data.source, 'manual'); assert.equal(created.data.locked, false);
+  denied(await mk(`/learn/${A1}/`, '/services/tint/'), 'CM422');
+  denied(await mk('/old-x/', '/no-such-page/'), 'CM422');
+  denied(await mk('/old-y/', '/old-tint-page/'), 'CM422');
+  denied(await mk('/old-tint-page', '/services/ppf/'), 'CM422');
+});
+await test('editor cannot change location slugs; admin can', async () => {
+  const l = await rec('location', 'jvc');
+  denied(await as('editor', `select public.cms_change_slug($1, 'jumeirah-village-circle', $2)`, [l.id, l.current_revision_id]));
+  allowed(await as('admin', `select public.cms_change_slug($1, 'jumeirah-village-circle', $2)`, [l.id, l.current_revision_id]));
+  const redirect = await rec('redirect', '/areas/jvc/');
+  assert.equal(redirect.data.to, '/areas/jumeirah-village-circle/');
+});
+await test('editor cannot restore or republish', async () => {
+  const a = await rec('article', A1);
+  denied(await as('editor', `select public.cms_restore_revision($1, $2)`, [a.current_revision_id, a.current_revision_id]));
+  denied(await as('editor', `select public.cms_republish_revision($1)`, [a.current_revision_id]));
+  denied(await as('editor', `select public.cms_restore_publication(1, true)`));
+});
+
+console.log('\nArticle URL change (D3)');
+await test('editor renames a live article: 301 created, links and related lists updated, chains flattened', async () => {
+  const a = await rec('article', A_REFERENCED);
+  const oldPath = `/learn/${A_REFERENCED}/`;
+  allowed(await as('editor', `select public.cms_create('redirect', $1::jsonb)`,
+    [JSON.stringify({ from: '/older-guide/', to: oldPath, status: 301, force: false, active: true })]));
+  allowed(await as('editor', `select public.cms_change_slug($1, $2, $3)`, [a.id, `${A_REFERENCED}-guide`, a.current_revision_id]));
+  const newPath = `/learn/${A_REFERENCED}-guide/`;
+  assert.equal((await rec('redirect', oldPath)).data.to, newPath);
+  assert.equal((await rec('redirect', '/older-guide/')).data.to, newPath, 'chain flattened');
+  const referrers = (await sys(`select data from public.cms_records where content_type = 'article' and state <> 'deleted'`))
+    .filter((r) => r.data.relatedArticles.includes(A_REFERENCED));
+  assert.equal(referrers.length, 0, 'no article still lists the old slug');
+  const stillLinked = (await sys(`select record_key from public.cms_records where state <> 'deleted' and content_type <> 'redirect'
+    and position($1 in data::text) > 0`, [`"${oldPath}"`]));
+  assert.deepEqual(stillLinked, []);
+});
+await test('renaming back retires the earlier auto redirect instead of looping', async () => {
+  const a = await rec('article', `${A_REFERENCED}-guide`);
+  allowed(await as('editor', `select public.cms_change_slug($1, $2, $3)`, [a.id, A_REFERENCED, a.current_revision_id]));
+  const back = await rec('redirect', `/learn/${A_REFERENCED}/`);
+  assert.equal(back.data.active, false);
+  assert.equal((await rec('redirect', `/learn/${A_REFERENCED}-guide/`)).data.to, `/learn/${A_REFERENCED}/`);
+});
+
+console.log('\nS4/S5 drafts, publishing, export, restore');
+await test('saved drafts are not exported until published', async () => {
+  assert.equal((await exportedData('article', A1)).seoTitle, ARTICLES[0].seoTitle);
+  assert.equal(await exportedData('article', 'test-draft-article'), undefined);
+  const pending = await as('editor', `select * from public.cms_pending_changes()`);
+  allowed(pending);
+  assert.ok(pending.rows.some((p) => p.record_key === A1 && p.change === 'update'));
+});
+await test('publishing selected records exports them and requests one build', async () => {
+  const a = await rec('article', A1);
+  const r = await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [a.id]);
+  assert.equal(r.status, 'requested'); assert.equal(r.triggerBuild, true);
+  assert.equal((await exportedData('article', A1)).seoTitle, 'Edited title | Wraptors');
+  assert.equal(await exportedData('article', 'test-draft-article'), undefined, 'unselected draft stays out');
+  const again = await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [a.id]);
+  assert.equal(again.nothingToPublish, true);
+});
+await test('a location rename publishes together with its redirect and reference updates', async () => {
+  const l = await rec('location', 'jumeirah-village-circle');
+  const r = await rpc1('admin', `select public.cms_request_publish(array[$1::uuid])`, [l.id]);
+  assert.equal(r.status, 'queued', 'a build is already in flight'); assert.equal(r.triggerBuild, false);
+  const ex = await exported();
+  assert.ok(ex.records.some((x) => x.type === 'location' && x.key === 'jumeirah-village-circle'));
+  assert.ok(!ex.records.some((x) => x.type === 'location' && x.key === 'jvc'));
+  assert.equal(ex.records.find((x) => x.type === 'redirect' && x.key === '/areas/jvc/').data.to, '/areas/jumeirah-village-circle/');
+  const stale = ex.records.filter((x) => (x.type === 'location' && x.data.relatedAreas.includes('jvc'))
+    || (x.type === 'article' && x.data.relatedGeo === 'jvc'));
+  assert.deepEqual(stale.map((x) => x.key), []);
+});
+await test('deploy events: wrong secret refused; queued requests fold into one follow-up', async () => {
+  denied(await as('anon', `select public.cms_record_deploy_event('nope', gen_random_uuid(), 'building')`));
+  allowed(await as('service', `select public.cms_admin_set_deploy_secret($1)`, ['s'.repeat(40)]));
+  const [first] = await sys(`select id from public.cms_publish_requests where status = 'requested'`);
+  // Another queued request, which the follow-up supersedes.
+  const f = await rec('focus_page', 'porsche-ppf');
+  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [f.id]);
+  allowed(await as('anon', `select public.cms_record_deploy_event($1, $2, 'building', 'dep1')`, ['s'.repeat(40), first.id]));
+  const done = await rpc1('anon', `select public.cms_record_deploy_event($1, $2, 'succeeded', 'dep1')`, ['s'.repeat(40), first.id]);
+  assert.ok(done.followUpRequestId);
+  const statuses = (await sys(`select status from public.cms_publish_requests order by requested_at`)).map((r) => r.status);
+  assert.deepEqual(statuses, ['succeeded', 'superseded', 'requested']);
+});
+await test('archived articles leave the export only once the archive is published', async () => {
+  // Every real article is linked from another one, so use a new, unlinked article.
+  const leaf = { ...ARTICLES[2], slug: A_LEAF, title: 'Archive test', relatedArticles: [] };
+  await rpc1('editor', `select public.cms_create('article', $1::jsonb)`, [JSON.stringify(leaf)]);
+  const created = await rec('article', A_LEAF);
+  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [created.id]);
+  assert.ok(await exportedData('article', A_LEAF), 'published');
+  const a = await rec('article', A_LEAF);
+  allowed(await as('editor', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]));
+  assert.ok(await exportedData('article', A_LEAF), 'still live until the archive is published');
+  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [a.id]);
+  assert.equal(await exportedData('article', A_LEAF), undefined);
+});
+await test('republish: one article put back to its seed version, working copy untouched', async () => {
+  const a = await rec('article', A1);
+  const [seedRev] = await sys(`select id from public.cms_revisions where record_id = $1 and kind = 'seed'`, [a.id]);
+  denied(await as('adminStale', `select public.cms_republish_revision($1)`, [seedRev.id]));
+  allowed(await as('admin', `select public.cms_republish_revision($1)`, [seedRev.id]));
+  assert.equal((await exportedData('article', A1)).seoTitle, ARTICLES[0].seoTitle);
+  assert.equal((await rec('article', A1)).data.seoTitle, 'Edited title | Wraptors');
+});
+await test('restore as draft: an old version becomes the working copy', async () => {
+  const a = await rec('article', A1);
+  const [seedRev] = await sys(`select id from public.cms_revisions where record_id = $1 and kind = 'seed'`, [a.id]);
+  allowed(await as('admin', `select public.cms_restore_revision($1, $2)`, [seedRev.id, a.current_revision_id]));
+  assert.deepEqual((await rec('article', A1)).data, ARTICLES[0]);
+});
+await test('admin delete needs a fresh second factor; deleted record keeps its history', async () => {
+  const d = await rec('article', 'test-draft-article');
+  denied(await as('adminStale', `select public.cms_delete($1, $2)`, [d.id, d.current_revision_id]));
+  allowed(await as('admin', `select public.cms_delete($1, $2)`, [d.id, d.current_revision_id]));
+  assert.ok((await sys(`select count(*)::int n from public.cms_revisions where record_id = $1`, [d.id]))[0].n >= 2);
+});
+await test('full snapshot restore returns the export to the seed exactly', async () => {
+  const [seedPub] = await sys(`select id from public.cms_publications where kind = 'seed'`);
+  const seedExport = (await sys(`select v.content_type, v.record_key, v.data from public.cms_publications p, jsonb_each_text(p.manifest) m
+    join public.cms_revisions v on v.id = m.value::bigint where p.id = $1 order by 1, 2`, [seedPub.id]));
+  denied(await as('adminStale', `select public.cms_restore_publication($1, true)`, [seedPub.id]));
+  const r = await as('admin', `select public.cms_restore_publication($1, true)`, [seedPub.id]);
+  allowed(r);
+  const now = (await exported()).records.map((x) => ({ content_type: x.type, record_key: x.key, data: x.data }))
+    .sort((x, y) => (x.content_type + x.record_key < y.content_type + y.record_key ? -1 : 1));
+  assert.deepEqual(now, seedExport.sort((x, y) => (x.content_type + x.record_key < y.content_type + y.record_key ? -1 : 1)));
+  assert.equal(await exportedData('article', A_LEAF), undefined, 'article created after the snapshot is not live');
+  assert.ok(await exportedData('location', 'jvc'), 'renamed location is back at its old URL');
+  assert.ok(!(await exported()).records.some((x) => x.key === '/areas/jvc/'), 'its later redirect is not live either');
+  assert.equal((await exportedData('focus_page', 'porsche-ppf')).published, true, 'visibility change rolled back');
+});
+
+console.log('\nMedia and storage');
+await test('uploads: only members, only the cms-media bucket, only safe names', async () => {
+  allowed(await as('editor', `insert into storage.objects (bucket_id, name) values ('cms-media', '22222222-2222-2222-2222-222222222222/porsche-front.webp')`));
+  denied(await as('editor', `insert into storage.objects (bucket_id, name) values ('cms-media', '../../etc/passwd')`));
+  await sys(`insert into storage.buckets (id, name) values ('other', 'other') on conflict do nothing`);
+  denied(await as('editor', `insert into storage.objects (bucket_id, name) values ('other', '22222222-2222-2222-2222-222222222222/a.jpg')`));
+});
+await test('media in use cannot be deleted; deleting it later only frees the file when history allows', async () => {
+  const m = await rpc1('editor', `select public.cms_register_media($1, 'porsche-front.webp', 'image/webp', 120000, 1440, 960, 'Porsche front')`,
+    ['22222222-2222-2222-2222-222222222222/porsche-front.webp']);
+  const a = await rec('article', A1);
+  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [a.id, JSON.stringify({ ...a.data, heroImageKey: m.key }), a.current_revision_id]));
+  denied(await as('admin', `select public.cms_delete_media($1)`, [m.id]), 'CM423');
+  denied(await as('editor', `select public.cms_delete_media($1)`, [m.id]));
+  const a2 = await rec('article', A1);
+  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [a2.id, JSON.stringify(ARTICLES[0]), a2.current_revision_id]));
+  // Still referenced by an old revision only (never published): deletable.
+  const del = await rpc1('admin', `select public.cms_delete_media($1)`, [m.id]);
+  assert.equal(del.fileRemovable, true);
+  const editorDel = await as('editor', `delete from storage.objects where name = $1`, [del.storagePath]);
+  allowed(editorDel); assert.equal(editorDel.affected, 0, 'editor delete matches nothing');
+  const adminDel = await as('admin', `delete from storage.objects where name = $1`, [del.storagePath]);
+  allowed(adminDel); assert.equal(adminDel.affected, 1);
+});
+
+console.log('\nAudit trail');
+await test('every change is audited and history cannot be rewritten', async () => {
+  const actions = new Set((await sys(`select distinct action from public.cms_audit_log`)).map((r) => r.action));
+  for (const a of ['save', 'create', 'archive', 'delete', 'slug_change', 'publish', 'republish_revision',
+                   'restore_revision', 'restore_snapshot', 'media_upload', 'media_delete', 'deploy_event', 'user_upsert']) {
+    assert.ok(actions.has(a), `missing audit action ${a}`);
+  }
+  denied(await as('admin', `update public.cms_revisions set data = '{}'::jsonb`));
+  denied(await as('admin', `delete from public.cms_audit_log`));
+  denied(await as('admin', `insert into public.cms_records (content_type, record_key, data) values ('article', 'x', '{}')`));
+  const editorView = await as('editor', `select count(*)::int n from public.cms_audit_log where action like 'user\\_%'`);
+  allowed(editorView); assert.equal(editorView.rows[0].n, 0);
+  const adminView = await as('admin', `select count(*)::int n from public.cms_audit_log where action like 'user\\_%'`);
+  assert.ok(adminView.rows[0].n > 0);
+});
+
+console.log(`\n${passed} passed, ${failures.length} failed.`);
+if (failures.length) process.exit(1);
