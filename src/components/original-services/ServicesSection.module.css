@@ -77,16 +77,15 @@
 }
 
 /* ── Grid ──
-   Desktop: a fixed editorial layout tuned for these 7 services —
-   row 1: wide + standard + standard, row 2: standard + standard + wide,
-   row 3: one full-width featured card. Mobile (below) collapses to a stack. */
+   Desktop: two equal, tall rows of four columns —
+   row 1: wide + standard + standard, row 2: standard + standard + wide.
+   Every service photo is portrait, so tall rows keep each card close to
+   its photo's shape (a full-width panorama cropped ~80% of the picture).
+   Mobile (below) collapses to a stack. */
 .grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  grid-template-rows:
-    clamp(240px, 25vw, 320px)
-    clamp(240px, 25vw, 320px)
-    clamp(280px, 30vw, 380px);
+  grid-template-rows: repeat(2, clamp(280px, 34vw, 440px));
   gap: clamp(16px, 2.5vw, 28px);
   max-width: 1280px;
   margin: 0 auto;
@@ -94,7 +93,6 @@
 
 .standard { grid-column: span 1; }
 .wide     { grid-column: span 2; }
-.featured { grid-column: span 4; }
 
 .card {
   position: relative;
@@ -212,8 +210,7 @@
   }
 
   .standard,
-  .wide,
-  .featured {
+  .wide {
     grid-column: span 1;
   }
 

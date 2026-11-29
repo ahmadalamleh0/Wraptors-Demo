@@ -4,8 +4,8 @@ import styles from './ServicesSection.module.css';
 
 // Dubai's six services in the homepage's existing order, using the same
 // photo each previous service card showed (Services.jsx imgs[0]). Sizes
-// reuse the original grid's own classes so the three original row heights
-// are kept: wide + standard + standard / wide + wide / featured (full width).
+// reuse the original grid's own classes in two tall rows:
+// wide + standard + standard / standard + standard + wide.
 // Descriptions are the landing page's original copy for each service.
 import imgWraps from '../../../Wrappin(1new).jpeg';
 import imgWrapsSet from '../../../Wrappin(1new).jpeg?srcset';
@@ -24,12 +24,11 @@ import imgTintSet from '../../../tint.jpeg?srcset';
 // How wide each card size renders, so the browser can pick the right srcset
 // copy. Matches ServicesSection.module.css: the grid sits inside 20px side
 // padding and stops growing at max-width 1280px (a 1320px viewport); one
-// column up to 768px, else 4 columns (standard 1, wide 2, featured 4).
+// column up to 768px, else 4 columns (standard 1, wide 2).
 // Rounded up slightly (gaps ignored) so a copy is never too small.
 const SIZES = {
   standard: '(max-width: 768px) calc(100vw - 40px), (max-width: 1320px) calc((100vw - 40px) / 4), 300px',
   wide: '(max-width: 768px) calc(100vw - 40px), (max-width: 1320px) calc((100vw - 40px) / 2), 626px',
-  featured: '(max-width: 768px) calc(100vw - 40px), (max-width: 1320px) calc(100vw - 40px), 1280px',
 };
 
 const SERVICES = [
@@ -63,7 +62,7 @@ const SERVICES = [
     description: 'Aggressive styling upgrades built for a stronger road presence.',
     image: imgCustomBuilds,
     srcSet: imgCustomBuildsSet,
-    size: 'wide',
+    size: 'standard',
   },
   {
     name: 'Ceramic Coating',
@@ -71,7 +70,7 @@ const SERVICES = [
     description: 'Long-lasting gloss and hydrophobic protection for easier maintenance.',
     image: imgCeramic,
     srcSet: imgCeramicSet,
-    size: 'wide',
+    size: 'standard',
     imgPos: 'center 25%',
   },
   {
@@ -80,7 +79,7 @@ const SERVICES = [
     description: 'Refined privacy, heat rejection, and a sharper exterior profile.',
     image: imgTint,
     srcSet: imgTintSet,
-    size: 'featured',
+    size: 'wide',
   },
 ];
 

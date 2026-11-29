@@ -1,35 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './ClientReviews.module.css';
 
-// Real Google reviews from Wraptors clients in Canada (Toronto and
-// Mississauga), lightly cleaned up for spacing/punctuation only. They are
-// presented as reviews from those locations, not as Dubai reviews. No star
-// ratings or totals are shown: none were captured with these reviews.
+// Real Google reviews from Wraptors Dubai clients, lightly cleaned up for
+// spacing/punctuation only; owner replies are left out. Rating-only reviews
+// (no written text) aren't shown. No star ratings or totals are shown.
 const REVIEWS = [
   {
-    name: 'Frank Leone',
-    text: "Where do I start? Stas, Christel, Danny & the entire Wraptors Team are simply the BEST of the BEST! 10/10, hands down. The absolute best craftsmanship, attention to detail, service and knowledge. Whether you need tints, PPF, wrap, commercial branding, body shop work, Starlight headliner, vehicle transformation, etc. — look nowhere else! They do it all, and they do it properly. Words alone can't describe Wraptors Inc. If I could give more stars, I would. They recently did a complete wrap on my son's 9th Gen Si, and previously did full PPF & tints on our project Del Slow. Don't even bother bringing your car anywhere else! Can't wait to do something crazy on our Mustangs — members only.",
-    tag: 'Honda Civic Si · Full Wrap',
+    name: 'Ayman Hallak',
+    text: "Had a great experience with Wraptors Dubai! Brought in my Range Rover Vogue for matte black PPF, window tints, and a full blackout package, and I couldn't be happier with how it turned out.",
+    tag: 'Range Rover Vogue · PPF & Tint',
   },
   {
-    name: 'Jim Fleming',
-    text: "Wraptors has worked on three of my cars over the past five years. My AMG GLS 63 was transformed with 24-inch rims and an incredible military green wrap. Next was my AMG S63 sedan, where the team installed a full Brabus conversion, and I paired it with a stage two tune, exhaust, intake and more — pushing out over 800 hp. Lastly, the team tackled my 1964 Cadillac Coupe Deville after a fender bender, and they got it back to looking better than new with an incredible matte black wrap. Wraptors is the best in the business and they fundamentally care — that's the difference. Caring, empathy, and a passion for happy customers. Shout out to Stas and the whole team, you guys are doing it right!",
-    tag: '3 Vehicles · Wraps & Full Builds',
+    name: 'Danny Kravchuk',
+    text: 'Had an amazing experience bringing my Mercedes S-Class to Wraptors Dubai! Absolutely perfect customer service, spotless and insanely modern facility! Definitely one of a kind experience and service! Would highly recommend!!',
+    tag: 'Mercedes S-Class',
   },
   {
-    name: 'Fernando Torraca',
-    text: "Chose Wraptors Toronto for the wrap on my new MDX. After meeting with Stas and discussing options, I knew I was in the right place. I trusted them with the work and couldn't be more thrilled — they far exceeded my expectations. I'm so glad I trusted their suggestions; they know their stuff. The interactions with everyone at Wraptors were exceptional. The store is friendly and inviting. Phenomenal experience!",
-    tag: 'Acura MDX · Full Wrap',
+    name: 'Rohan Sharma',
+    text: 'I saw them in Miami and Canada, now they are in Dubai, so got my car color change from them.',
+    tag: 'Colour Change Wrap',
   },
   {
-    name: 'Jerry .R',
-    text: "I had an excellent experience at the Wraptors Mississauga location. I spoke to Christel about the racing stripes on my Mustang Shelby, and she was very knowledgeable and super friendly. The staff were very friendly and professional. I also dealt with Christel's husband, and he was super cool and friendly too. I strongly believe this is why they're so successful, and it's amazing to see the excellent work, customer service, and organization they've built. My car was a small job, but they treated me like I had a Ferrari, and I felt very comfortable dealing with them. I highly recommend Wraptors — they also had very fair prices, and I'll be using them again for my other vehicles.",
-    tag: 'Ford Mustang Shelby · Racing Stripes',
-  },
-  {
-    name: 'Rishan Veer',
-    text: "I recently had my car wrapped at Wraptors Toronto, and I'm beyond impressed with the results! From the first consultation to the final reveal, the entire process was professional, smooth, and stress-free. The team is incredibly knowledgeable and helped me choose the perfect finish for my car. Their attention to detail is unreal — clean edges, zero bubbles, and a flawless finish that looks even better than factory paint. The transformation is absolutely stunning and turns heads everywhere I go. What really stood out was their dedication to quality and customer satisfaction — they treated my car with extreme care and made sure everything was perfect before handing it back. The pricing was fair, the timeline was accurate, and the overall service exceeded my expectations. If you're thinking about wrapping your car, I highly recommend Wraptors. You won't regret it!",
-    tag: 'Full Vehicle Wrap',
+    name: 'Burhan',
+    text: "Great to see a Canadian brand out here in the UAE!! I've always taken my cars, whether in Toronto or Dubai. They're finishing up my SL 55, when it's done will post pictures!",
+    tag: 'Mercedes SL 55',
   },
 ];
 
@@ -46,6 +40,21 @@ function GoogleG(props) {
 
 function ReviewCard({ review }) {
   const [expanded, setExpanded] = useState(false);
+  // "Read more" only when the 3-line clamp actually hides text (short
+  // reviews fit). Re-measured on resize; while expanded, keep the button.
+  const [clamped, setClamped] = useState(true);
+  const textRef = useRef(null);
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (!el.classList.contains(styles.reviewTextExpanded)) {
+        setClamped(el.scrollHeight > el.clientHeight + 1);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <article className={styles.card}>
       <div className={styles.cardTop}>
@@ -53,16 +62,18 @@ function ReviewCard({ review }) {
         <span className={styles.reviewerName}>{review.name}</span>
         <GoogleG className={styles.cardGoogleG} />
       </div>
-      <p className={`${styles.reviewText} ${expanded ? styles.reviewTextExpanded : ''}`}>
+      <p ref={textRef} className={`${styles.reviewText} ${expanded ? styles.reviewTextExpanded : ''}`}>
         {review.text}
       </p>
-      <button
-        type="button"
-        className={styles.readMore}
-        onClick={() => setExpanded((v) => !v)}
-      >
-        {expanded ? 'Show less' : 'Read more'}
-      </button>
+      {(clamped || expanded) && (
+        <button
+          type="button"
+          className={styles.readMore}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? 'Show less' : 'Read more'}
+        </button>
+      )}
       <div className={styles.cardFooter}>
         <span className={styles.reviewTag}>{review.tag.toUpperCase()}</span>
       </div>
@@ -96,10 +107,10 @@ export default function ClientReviews() {
     <section className={styles.section}>
       <div className={styles.inner}>
         <div ref={headerRef} className={`${styles.header} ${styles.animUp}`}>
-          <span className={styles.label}>Client Experiences Across Wraptors</span>
+          <span className={styles.label}>Wraptors Dubai Client Experiences</span>
           <h2 className={styles.title}>OUR REVIEWS.</h2>
           <p className={styles.sub}>
-            Reviews from our Toronto and Mississauga locations.
+            Reviews from our Dubai clients on Google.
           </p>
         </div>
 
