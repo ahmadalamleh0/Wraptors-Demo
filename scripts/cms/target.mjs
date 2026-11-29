@@ -38,12 +38,22 @@ export function loadTarget(argv = process.argv.slice(2)) {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     die(`${file} needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.`);
   }
-  let host;
+  // Must be just the project address (https://<ref>.supabase.co). Problems
+  // are described, never echoed, so no credential value is ever printed.
+  let url;
   try {
-    host = new URL(SUPABASE_URL).host;
+    url = new URL(SUPABASE_URL);
   } catch {
-    die(`SUPABASE_URL in ${file} is not a URL.`);
+    die(`SUPABASE_URL in ${file} is not a valid URL. It must be the project address: https://<project-ref>.supabase.co`);
   }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  const problem = url.protocol !== 'https:' && !(local && url.protocol === 'http:') ? 'it must start with https://'
+    : url.username || url.password ? 'it must not contain a user name or password'
+    : url.pathname !== '/' ? 'it has a path after the address (such as /rest/v1); remove everything after .supabase.co'
+    : url.search || url.hash ? 'it must not contain ? or # parts'
+    : null;
+  if (problem) die(`SUPABASE_URL in ${file} is not just the project address: ${problem}. Expected: https://<project-ref>.supabase.co`);
+  const { host } = url;
   // The project host is not secret; showing it lets you confirm the database.
   console.log(`Target: ${target.toUpperCase()} (${host})`);
   return { target, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY: CLERK_SECRET_KEY || undefined };
