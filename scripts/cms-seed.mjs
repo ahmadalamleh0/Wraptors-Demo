@@ -2,8 +2,8 @@
 // One-time import of the website's current content into the Wraptors CMS
 // database, as the first published snapshot.
 //
-//   node scripts/cms-seed.mjs          dry run: validates everything, reports what would happen
-//   node scripts/cms-seed.mjs --yes    imports
+//   node scripts/cms-seed.mjs --target staging|production          dry run: validates, reports what would happen
+//   node scripts/cms-seed.mjs --target staging|production --yes    imports
 //
 // Source of truth: the content the website builds from today (src/data,
 // through the same modules the pages import) and the legacy redirects in
@@ -12,18 +12,15 @@
 // with the same content are skipped, and a record whose CMS content differs
 // is reported and never overwritten.
 //
-// Needs .env.cms.local with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
-import { existsSync, readFileSync } from 'node:fs';
+// Staging and production are separate databases; each is seeded on its own
+// from the same original content. Credentials come from
+// .env.cms.<target>.local (see scripts/cms/target.mjs).
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, contentToRecords, parseRedirectsFile, validateContent, bundledImageKeys } from './cms/lib.mjs';
+import { loadTarget } from './cms/target.mjs';
 
-const ENV_FILE = join(ROOT, '.env.cms.local');
-if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Put them in .env.cms.local (see .env.example).');
-  process.exit(1);
-}
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = loadTarget();
 const apply = process.argv.includes('--yes');
 
 const { ARTICLES, CATEGORIES } = await import('../src/data/articles.js');

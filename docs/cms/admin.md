@@ -29,7 +29,7 @@ Builds scope:
 |---|---|
 | `VITE_CMS_SUPABASE_URL` | Supabase project URL |
 | `VITE_CMS_SUPABASE_ANON_KEY` | Supabase anon / publishable key |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key (production instance) |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key of the site's own instance: development on the staging site, production on wraptorsdubai.com |
 | `CMS_SUPABASE_URL`, `CMS_SUPABASE_ANON_KEY` | same two Supabase values, for the build export (build.md) |
 
 All of these are public by design. No secret goes into a `VITE_` variable.

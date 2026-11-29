@@ -109,8 +109,14 @@ async function handle(req, res) {
     if (!exists) return send(res, 404, { code: 'PGRST202', message: `Could not find the function public.${fn}` });
     try {
       const rows = await asRole(who, async () => {
-        // Arrays (uuid[]) are passed as JSON arrays; cast them for Postgres.
-        const placeholders = names.map((n, i) => (Array.isArray(args[n]) ? `${n} => array(select jsonb_array_elements_text($${i + 1}::jsonb))::uuid[]` : `${n} => $${i + 1}`));
+        // JSON arrays go to the parameter's real type, as PostgREST does:
+        // jsonb stays JSON (cms_seed_import), uuid[] becomes a Postgres array.
+        const jsonbParams = new Set((await db.query(
+          `select p.parameter_name from information_schema.parameters p join information_schema.routines r on r.specific_name = p.specific_name
+           where r.routine_schema = 'public' and r.routine_name = $1 and p.parameter_mode = 'IN' and p.udt_name in ('jsonb', 'json')`, [fn])).rows.map((r) => r.parameter_name));
+        const placeholders = names.map((n, i) => (!Array.isArray(args[n]) ? `${n} => $${i + 1}`
+          : jsonbParams.has(n) ? `${n} => $${i + 1}::jsonb`
+          : `${n} => array(select jsonb_array_elements_text($${i + 1}::jsonb))::uuid[]`));
         const vals = names.map((n, i) => (Array.isArray(args[n]) ? JSON.stringify(args[n]) : values[i]));
         const isSet = fn === 'cms_admin_list_users' || fn === 'cms_pending_changes';
         const r = await db.query(isSet ? `select * from public.${fn}(${placeholders.join(', ')})` : `select public.${fn}(${placeholders.join(', ')}) as r`, vals);

@@ -3,6 +3,7 @@
 // shared secret. Runs locally only, with the Supabase service-role key; never
 // in Netlify or the browser.
 //
+// Every command needs --target staging|production (separate databases):
 //   node scripts/cms-users.mjs list
 //   node scripts/cms-users.mjs add <clerk user id> --role admin|seo_editor --label "Name" [--yes]
 //   node scripts/cms-users.mjs set-role <clerk user id> admin|seo_editor [--yes]
@@ -15,20 +16,17 @@
 // Every change is a dry run unless --yes is given. The database refuses to
 // demote, deactivate or remove the last active admin.
 //
-// Reads .env.cms.local (git-ignored):
+// Reads .env.cms.staging.local or .env.cms.production.local (git-ignored;
+// see scripts/cms/target.mjs), one per database:
 //   SUPABASE_URL=https://<project>.supabase.co
 //   SUPABASE_SERVICE_ROLE_KEY=<service role / secret key>
 //   CLERK_SECRET_KEY=<optional; shows the person's name, email and MFA status before a change>
 import { randomBytes } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, loadTarget } from './cms/target.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ENV_FILE = join(ROOT, '.env.cms.local');
-if (existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE);
-
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY } = process.env;
+const { target, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY } = loadTarget();
 const USER_ID = /^user_[A-Za-z0-9]+$/;
 const ROLES = ['admin', 'seo_editor'];
 
@@ -45,9 +43,6 @@ function die(message) {
   process.exit(1);
 }
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  die('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Put them in .env.cms.local (see .env.example).');
-}
 
 async function rpc(fn, args = {}) {
   const res = await fetch(`${SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, {
@@ -142,13 +137,13 @@ switch (command) {
   }
   case 'set-deploy-secret': {
     // The secret is written to a git-ignored file, never printed.
-    const out = join(ROOT, 'cms-deploy-secret.local');
+    const out = join(ROOT, `cms-deploy-secret.${target}.local`);
     await confirmOrDryRun(`Generate a new deploy-event secret, store its hash in the database and write it to ${out}`,
       async () => {
         const secret = randomBytes(32).toString('base64url');
         await rpc('cms_admin_set_deploy_secret', { p_secret: secret });
         writeFileSync(out, `${secret}\n`, { mode: 0o600 });
-        console.log(`Secret written to ${out}. Copy it into Netlify as CMS_DEPLOY_EVENT_SECRET (Functions scope), then delete the file.`);
+        console.log(`Secret written to ${out}. Copy it into the ${target} Netlify site as CMS_DEPLOY_EVENT_SECRET (Functions scope), then delete the file.`);
       });
     break;
   }

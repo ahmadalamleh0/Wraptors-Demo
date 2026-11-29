@@ -23,31 +23,75 @@ Netlify deploy notifications ──signed──► /api/cms-deploy-event
 | Repeated and concurrent requests | One build at a time. Later publishes wait as "queued" and fold into one follow-up build; a repeated click publishes nothing. Database transactions are serialised with an advisory lock. |
 | Proof it went live | Each build writes `/cms-build.json` with its publication number; after a successful deploy the function reads it from the live site before saying "Published and live". |
 
-## Netlify setup (when going live; nothing here is done yet)
+## Netlify setup (per site; nothing here is done yet)
 
-1. **Build hook**: Site configuration > Build & deploy > Build hooks > Add
-   build hook, branch = the production branch. Copy the URL.
-2. **Deploy notifications**: Site configuration > Notifications > Deploy
-   notifications > Add notification > HTTP POST request, three times:
-   "Deploy started", "Deploy succeeded", "Deploy failed". URL
-   `https://wraptorsdubai.com/api/cms-deploy-event`, and set a **JWS secret
-   token** (a long random string).
-3. **Deploy secret**: on your machine run
-   `node scripts/cms-users.mjs set-deploy-secret --yes`; it stores the hash in
-   the database and writes the secret to `cms-deploy-secret.local`.
-4. **Environment variables**:
+There are two Netlify sites, each wired to its own database and Clerk
+instance (see `setup.md`):
+- the **staging site**, a separate site, set up first for the real tests
+- the **production site**, the existing wraptorsdubai.com site, set up at
+  go-live
 
-   | Name | Value | Scope |
-   |---|---|---|
-   | `NETLIFY_BUILD_HOOK_URL` | the build hook URL | **Functions only** |
-   | `CMS_NETLIFY_WEBHOOK_SECRET` | the JWS secret from step 2 | **Functions only** |
-   | `CMS_DEPLOY_EVENT_SECRET` | the secret from step 3 (then delete the file) | **Functions only** |
-   | `CMS_SUPABASE_URL`, `CMS_SUPABASE_ANON_KEY` | project URL and anon key | Builds + Functions |
-   | `VITE_CMS_SUPABASE_URL`, `VITE_CMS_SUPABASE_ANON_KEY`, `VITE_CLERK_PUBLISHABLE_KEY` | public values | Builds |
+Every value below is the site's **own**: never copy a staging value to
+production or the other way round.
 
-5. Keep **auto publishing on** and deploys **unlocked** for production
-   (locked deploys would hold back successful builds; the CMS would then
-   show "Deployed, checking the live site" and never "Published and live").
+Publishing only completes for a site's **production** deploys:
+- `cms-deploy-event` ignores any other deploy context
+- a build hook builds a branch, never a deploy preview
+
+The staging site therefore builds the branch under test as its production
+branch, so the whole loop runs for real without touching wraptorsdubai.com.
+
+1. **Build settings**:
+   - build command `npm run build`
+   - publish directory `dist`
+
+   Functions are found in `netlify/functions` automatically. On the
+   staging site, the production branch is the branch under test (now
+   `cms/build-time`).
+2. **Build hook**: Site configuration > Build & deploy > Build hooks > Add
+   build hook, on the site's production branch. Copy the URL straight into
+   step 5; it is a secret.
+3. **Deploy notifications.**
+   - Make a long random secret in your own terminal:
+     `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+   - Site configuration > Notifications > Deploy notifications > Add
+     notification > HTTP POST request, three times: "Deploy started",
+     "Deploy succeeded", "Deploy failed".
+   - URL: `https://<site address>/api/cms-deploy-event`. For staging that's
+     the staging site's address; for production,
+     `https://wraptorsdubai.com/api/cms-deploy-event`.
+   - JWS secret token: that random secret.
+4. **Deploy secret** (with that environment's database):
+   - Run `node scripts/cms-users.mjs set-deploy-secret --target staging --yes`
+     (or `--target production`). It stores only a hash in that database and
+     writes the secret to `cms-deploy-secret.<target>.local`, without
+     printing it.
+   - After step 5, delete the file.
+5. **Environment variables** (Site configuration > Environment variables).
+   Use the **Production** deploy context for every variable:
+   - on the production site, a deploy preview then has no build hook and
+     can never start a live build
+   - on the staging site, it keeps both sites set up the same way
+
+   Mark the three secrets "Contains secret values".
+
+   | Name | Value | Scopes | Secret |
+   |---|---|---|---|
+   | `NETLIFY_BUILD_HOOK_URL` | this site's build hook (step 2) | **Functions only** | yes |
+   | `CMS_NETLIFY_WEBHOOK_SECRET` | this site's JWS secret (step 3) | **Functions only** | yes |
+   | `CMS_DEPLOY_EVENT_SECRET` | this database's deploy secret (step 4) | **Functions only** | yes |
+   | `CMS_SUPABASE_URL` | this environment's project URL | Builds + Functions | no |
+   | `CMS_SUPABASE_ANON_KEY` | this environment's legacy anon key | Builds + Functions | no |
+   | `VITE_CMS_SUPABASE_URL` | same as `CMS_SUPABASE_URL` | Builds | no |
+   | `VITE_CMS_SUPABASE_ANON_KEY` | same as `CMS_SUPABASE_ANON_KEY` | Builds | no |
+   | `VITE_CLERK_PUBLISHABLE_KEY` | this environment's Clerk publishable key (staging: development `pk_test_…`; production: `pk_live_…`) | Builds | no |
+   | `CMS_SITE_URL` | **staging only**: the staging site's address | Functions | no |
+
+   Never add `SUPABASE_SERVICE_ROLE_KEY` or `CLERK_SECRET_KEY` to Netlify.
+6. **Publishing settings:** keep **auto publishing on** and deploys
+   **unlocked**. Locked deploys would hold back successful builds; the CMS
+   would then show "Deployed, checking the live site" and never
+   "Published and live".
 
 ## Testing locally
 
