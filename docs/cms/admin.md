@@ -1,0 +1,71 @@
+# The CMS admin (Phase 4)
+
+A separate app at `https://wraptorsdubai.com/admin/`, built after the public
+site into `dist/admin/`. Every protected screen asks the database who you are
+first; the database checks the role and two-step verification on every call.
+
+## Try it locally (no accounts needed)
+
+Two terminals:
+
+```
+npm run cms:local     # local stand-in for Supabase, real migrations + real content, in memory
+npm run admin:dev     # http://localhost:5175/admin/
+```
+
+`.env.admin.local` (git-ignored) points the admin at the stand-in and turns
+on the local test sign-in (pick admin, SEO editor, editor without MFA, or a
+non-member). The test sign-in only exists in development builds; production
+builds contain Clerk sign-in only. Restart `cms:local` to reset the data.
+
+Browser tests: `node supabase/tests/admin.e2e.mjs` (with both running).
+Database tests: `npm run test:cms-db`.
+
+## Build settings (Netlify, when the CMS goes live)
+
+Builds scope:
+
+| Variable | Value |
+|---|---|
+| `VITE_CMS_SUPABASE_URL` | Supabase project URL |
+| `VITE_CMS_SUPABASE_ANON_KEY` | Supabase anon / publishable key |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key (production instance) |
+| `CMS_SUPABASE_URL`, `CMS_SUPABASE_ANON_KEY` | same two Supabase values, for the build export (build.md) |
+
+All of these are public by design. No secret goes into a `VITE_` variable.
+Without them the admin shows "The CMS is not configured".
+
+## What each role sees and can do
+
+| | Administrator | SEO editor |
+|---|---|---|
+| Dashboard, activity, all content lists | ✓ | ✓ (other members shown as their role) |
+| Articles: create, edit, change URL, archive, preview | ✓ | ✓ |
+| Locations, focus pages, service sections | everything | content and SEO; slugs, studio flag, homepage order, parent page, hero media, project galleries are locked |
+| Service FAQs | add, edit, remove, reorder | add, edit, reorder |
+| Page SEO (15 fixed pages) | ✓ | ✓ |
+| Redirects | everything (legacy ones ask for the second factor again) | add, edit, turn off, archive; legacy ones read-only |
+| Media | upload, alt text, delete unused | upload, alt text |
+| Publish | ✓ | ✓ |
+| Version history: compare | ✓ | ✓ |
+| Restore a version, put one back live, restore the whole site, delete | ✓ (second factor within 10 minutes) | ✗ |
+
+Locked fields are shown read-only with "admin only"; the database enforces
+the same rules, so they cannot be bypassed.
+
+## Safeguards (verified in the production build)
+
+- Not in the public service worker's precache; `/admin` never served the
+  homepage shell (`navigateFallbackDenylist`).
+- No Google Analytics code, no test sign-in code, no secrets in `dist/admin/`.
+- `noindex, nofollow` in the HTML and as `X-Robots-Tag`; never in the sitemap.
+- `/admin/*` rewrite and headers added to `_redirects` / `_headers`; no other
+  line in either file changes.
+- Preview renders the real page components inside an isolated frame with the
+  unsaved draft; nothing is stored or published by previewing.
+
+## Publishing
+
+In this phase "Publish" records the publication in the database. The build
+trigger (the Netlify function that holds the build hook) and live build status
+come in Phase 5; until then the local admin reports "Recorded as published".

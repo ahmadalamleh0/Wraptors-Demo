@@ -3,7 +3,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import FaqAccordion from './FaqAccordion';
 import styles from './ArticlePage.module.css';
-import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useDocumentMeta, useNoindex } from '../lib/useDocumentMeta';
 import { useStructuredData } from '../lib/useStructuredData';
 import { BUSINESS_ID } from '../lib/siteConfig';
 import { publishedLinks } from '../data/serviceSeo';
@@ -36,9 +36,13 @@ export default function ArticlePage() {
   const relatedService = article ? SERVICE_CATALOG[article.relatedService] : null;
   const relatedGeo = article?.relatedGeo ? getLocationBySlug(article.relatedGeo) : null;
   const canonicalUrl = article ? `${SITE_URL}/learn/${article.slug}/` : undefined;
-  const ogImageUrl = article?.heroImageKey ? `${SITE_URL}${ARTICLE_IMAGES[article.heroImageKey]}` : undefined;
+  const ogImageKey = article?.ogImageKey || article?.heroImageKey;
+  const ogImageUrl = ogImageKey ? `${SITE_URL}${ARTICLE_IMAGES[ogImageKey]}` : undefined;
 
-  useDocumentMeta(article?.seoTitle, article?.metaDescription, canonicalUrl, ogImageUrl);
+  // Optional CMS overrides (canonical, Open Graph text, noindex); absent = as before.
+  useDocumentMeta(article?.seoTitle, article?.metaDescription, article?.canonicalUrl || canonicalUrl, ogImageUrl,
+    { title: article?.ogTitle, description: article?.ogDescription });
+  useNoindex(Boolean(article?.noindex));
 
   useStructuredData(
     article && {
@@ -127,7 +131,7 @@ export default function ArticlePage() {
           </div>
           {article.heroImageKey && (
             <div className={styles.heroImageWrap}>
-              <img src={ARTICLE_IMAGES[article.heroImageKey]} alt={article.title} className={styles.heroImage} loading="eager" />
+              <img src={ARTICLE_IMAGES[article.heroImageKey]} alt={article.heroImageAlt || article.title} className={styles.heroImage} loading="eager" />
             </div>
           )}
         </section>
@@ -156,7 +160,7 @@ export default function ArticlePage() {
                   <figure className={styles.sectionImageWrap}>
                     <img
                       src={ARTICLE_IMAGES[section.image]}
-                      alt=""
+                      alt={section.imageDecorative ? '' : (section.imageAlt || '')}
                       className={styles.sectionImage}
                       loading="lazy"
                     />

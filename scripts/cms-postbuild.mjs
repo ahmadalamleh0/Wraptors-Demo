@@ -19,9 +19,11 @@ if (!existsSync(join(DIST, 'index.html'))) {
 }
 
 // ── 1. _redirects ─────────────────────────────────────────────────────────────
-const redirectsText = renderRedirects(REDIRECTS);
+// The CMS admin is its own app: every /admin/ address loads its page.
+const ADMIN_RULES = existsSync(join(DIST, 'admin', 'index.html')) ? ['/admin/*  /admin/index.html  200'] : [];
+const redirectsText = renderRedirects(REDIRECTS, ADMIN_RULES);
 writeFileSync(join(DIST, '_redirects'), redirectsText);
-log(`_redirects: ${REDIRECTS.length} rules + 404 catch-all`);
+log(`_redirects: ${REDIRECTS.length} rules${ADMIN_RULES.length ? ' + admin rewrite' : ''} + 404 catch-all`);
 
 // ── 2. Internal links ─────────────────────────────────────────────────────────
 const htmlFiles = [];

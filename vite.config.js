@@ -121,7 +121,9 @@ const videoFetchDiagnosticsPlugin = {
 // sharp at its size and pixel density. In dev it's just the original file.
 const SRCSET_WIDTHS = [480, 720, 960, 1280]
 let isBuild = false
-const responsiveSrcset = {
+// Also used by the CMS admin build (vite.admin.config.js) so its preview can
+// render the real page components, which import photos with ?srcset.
+export const responsiveSrcset = {
   name: 'responsive-srcset',
   enforce: 'pre',
   configResolved(config) {
@@ -326,7 +328,9 @@ export default defineConfig({
         // Real files opened directly (sitemap.xml, robots.txt, any other
         // /name.ext) must come from the network, not the app shell —
         // otherwise a returning visitor sees the React 404 page for them.
-        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i],
+        // The CMS admin (/admin, its own build) always comes from the network,
+        // never from this public app shell.
+        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i, /^\/admin(\/|$)/],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {

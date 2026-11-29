@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node scripts/cms-export.mjs && vite build && node scripts/prerender.mjs && node scripts/cms-postbuild.mjs",
+    "build": "node scripts/cms-export.mjs && vite build && vite build --config vite.admin.config.js --mode admin && node scripts/prerender.mjs && node scripts/cms-postbuild.mjs",
     "postinstall": "playwright install chromium",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -13,9 +13,12 @@
     "cms:seed": "node scripts/cms-seed.mjs",
     "cms:export": "node scripts/cms-export.mjs",
     "cms:users": "node scripts/cms-users.mjs",
-    "verify:build": "node scripts/verify-build.mjs"
+    "verify:build": "node scripts/verify-build.mjs",
+    "admin:dev": "vite --config vite.admin.config.js --mode admin",
+    "cms:local": "node supabase/tests/local-api.mjs"
   },
   "dependencies": {
+    "@clerk/react": "^6.19.7",
     "gsap": "^3.15.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

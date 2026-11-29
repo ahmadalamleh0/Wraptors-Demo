@@ -169,7 +169,9 @@ await test('only the intended functions are executable by anon and authenticated
     'public.cms_save', 'public.cms_create', 'public.cms_archive', 'public.cms_unarchive', 'public.cms_delete', 'public.cms_change_slug',
     'public.cms_pending_changes', 'public.cms_request_publish', 'public.cms_restore_revision', 'public.cms_republish_revision',
     'public.cms_restore_publication', 'public.cms_register_media', 'public.cms_set_media_alt', 'public.cms_set_image_alt',
-    'public.cms_delete_media', 'public.cms_set_export_floor']);
+    'public.cms_delete_media', 'public.cms_set_export_floor', 'public.cms_list_records', 'public.cms_get_record',
+    'public.cms_record_history', 'public.cms_dashboard', 'public.cms_activity', 'public.cms_list_publications',
+    'public.cms_publication_diff', 'public.cms_list_media', 'public.cms_seo_overview']);
   assert.deepEqual(rows.filter((r) => r.anon && !anonOk.has(r.f)).map((r) => r.f), []);
   assert.deepEqual(rows.filter((r) => r.authd && !authOk.has(r.f)).map((r) => r.f), []);
 });
@@ -449,6 +451,42 @@ await test('media in use cannot be deleted; deleting it later only frees the fil
   allowed(editorDel); assert.equal(editorDel.affected, 0, 'editor delete matches nothing');
   const adminDel = await as('admin', `delete from storage.objects where name = $1`, [del.storagePath]);
   allowed(adminDel); assert.equal(adminDel.affected, 1);
+});
+
+console.log('\nAdmin reads');
+await test('read functions: members only, MFA enforced, nothing for strangers', async () => {
+  for (const sql of [`select public.cms_list_records('article')`, `select public.cms_dashboard()`, `select public.cms_activity()`,
+    `select public.cms_list_publications()`, `select public.cms_list_media()`, `select public.cms_seo_overview()`]) {
+    allowed(await as('editor', sql));
+    denied(await as('stranger', sql));
+    denied(await as('editorNoMfa', sql));
+    denied(await as('anon', sql));
+  }
+});
+await test('one record: working copy, live version and this caller\'s permissions', async () => {
+  const l = await rec('location', 'jbr');
+  const asEditor = await rpc1('editor', `select public.cms_get_record($1)`, [l.id]);
+  assert.equal(asEditor.policy.allFieldsEditable, false);
+  assert.ok(asEditor.policy.editorFields.includes('seoTitle'));
+  assert.ok(!asEditor.policy.editorFields.includes('isPhysicalStudio'));
+  assert.equal(asEditor.policy.canChangeKey, false);
+  assert.equal(asEditor.policy.canDelete, false);
+  const asAdmin = await rpc1('admin', `select public.cms_get_record($1)`, [l.id]);
+  assert.equal(asAdmin.policy.allFieldsEditable, true);
+  assert.equal(asAdmin.policy.canDelete, true);
+  const faqs = await rec('service_faqs', 'ppf');
+  assert.equal((await rpc1('editor', `select public.cms_get_record($1)`, [faqs.id])).policy.canRemoveListItems, false);
+  const history = await rpc1('editor', `select public.cms_record_history($1)`, [l.id]);
+  assert.ok(history.length >= 2 && history.some((h) => h.wasPublished));
+});
+await test('people: an editor sees roles, not other members\' names; an admin sees names', async () => {
+  const forEditor = await rpc1('editor', `select public.cms_activity()`);
+  const forAdmin = await rpc1('admin', `select public.cms_activity()`);
+  assert.ok(!forEditor.some((a) => a.actor === 'Owner'), 'admin name hidden from editor');
+  assert.ok(forEditor.some((a) => a.actor === 'Administrator'));
+  assert.ok(forEditor.some((a) => a.actor === 'You'));
+  assert.ok(forAdmin.some((a) => a.actor === 'SEO specialist'));
+  assert.ok(!forEditor.some((a) => /^user_/.test(a.actor)) && !forAdmin.some((a) => /^user_/.test(a.actor)), 'no raw user ids');
 });
 
 console.log('\nAudit trail');

@@ -37,8 +37,13 @@ function withTrailingSlash(url) {
   return `${path}/${query !== undefined ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
 }
 
-export function useDocumentMeta(title, description, rawCanonicalUrl, imageUrl) {
+// `og` (optional): { title, description } for the Open Graph / Twitter tags
+// when they should differ from the page's own title and description (CMS
+// fields). Without it, both mirror the title and description, as always.
+export function useDocumentMeta(title, description, rawCanonicalUrl, imageUrl, og) {
   const canonicalUrl = withTrailingSlash(rawCanonicalUrl);
+  const ogTitle = og?.title || title;
+  const ogDescription = og?.description || description;
   useEffect(() => {
     const prevTitle = document.title;
     if (title) document.title = title;
@@ -64,13 +69,13 @@ export function useDocumentMeta(title, description, rawCanonicalUrl, imageUrl) {
     }
 
     const ogRestores = [];
-    if (title) {
-      ogRestores.push(upsertMeta('meta[property="og:title"]', 'content', title, { property: 'og:title' }));
-      ogRestores.push(upsertMeta('meta[name="twitter:title"]', 'content', title, { name: 'twitter:title' }));
+    if (ogTitle) {
+      ogRestores.push(upsertMeta('meta[property="og:title"]', 'content', ogTitle, { property: 'og:title' }));
+      ogRestores.push(upsertMeta('meta[name="twitter:title"]', 'content', ogTitle, { name: 'twitter:title' }));
     }
-    if (description) {
-      ogRestores.push(upsertMeta('meta[property="og:description"]', 'content', description, { property: 'og:description' }));
-      ogRestores.push(upsertMeta('meta[name="twitter:description"]', 'content', description, { name: 'twitter:description' }));
+    if (ogDescription) {
+      ogRestores.push(upsertMeta('meta[property="og:description"]', 'content', ogDescription, { property: 'og:description' }));
+      ogRestores.push(upsertMeta('meta[name="twitter:description"]', 'content', ogDescription, { name: 'twitter:description' }));
     }
     if (canonicalUrl) {
       ogRestores.push(upsertMeta('meta[property="og:url"]', 'content', canonicalUrl, { property: 'og:url' }));
@@ -93,5 +98,26 @@ export function useDocumentMeta(title, description, rawCanonicalUrl, imageUrl) {
         else if (prev !== null) el.setAttribute('content', prev);
       });
     };
-  }, [title, description, canonicalUrl, imageUrl]);
+  }, [title, description, canonicalUrl, imageUrl, ogTitle, ogDescription]);
+}
+
+// Unpublished pages (waiting on photos or approval) stay out of the index
+// even in a production build. Restores whatever robots tag was there.
+export function useNoindex(active) {
+  useEffect(() => {
+    if (!active) return undefined;
+    let el = document.querySelector('meta[name="robots"]');
+    const created = !el;
+    const prev = el?.getAttribute('content');
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('name', 'robots');
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', 'noindex, follow');
+    return () => {
+      if (created) el.remove();
+      else if (prev !== null) el.setAttribute('content', prev);
+    };
+  }, [active]);
 }

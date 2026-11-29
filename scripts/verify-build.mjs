@@ -56,8 +56,30 @@ const baseFiles = list(baseDir);
 const newFiles = list(newDir);
 const baseMap = new Map(baseFiles.map((f) => [normName(f), f]));
 const newMap = new Map(newFiles.map((f) => [normName(f), f]));
+// The bundler keeps one copy of byte-identical assets under one of their
+// names, and which name wins can change between builds (stars.avif and
+// "stars - Copy.jpeg" are the same bytes). Same bytes under another name is
+// the same file: paired up here, reported, and the name mapped in the HTML.
+const renamed = [];
+const assetRename = new Map();
+const missing = [...baseMap.keys()].filter((k) => !newMap.has(k));
+const extra = [...newMap.keys()].filter((k) => !baseMap.has(k) && !k.startsWith('admin/'));
+for (const m of missing) {
+  const mb = readFileSync(join(baseDir, baseMap.get(m)));
+  const twin = extra.find((x) => readFileSync(join(newDir, newMap.get(x))).equals(mb));
+  if (twin) {
+    renamed.push(`${m} = ${twin} (identical bytes)`);
+    assetRename.set(`/${newMap.get(twin)}`.replace(/ /g, '%20'), `/${baseMap.get(m)}`.replace(/ /g, '%20'));
+    extra.splice(extra.indexOf(twin), 1);
+    newMap.set(m, newMap.get(twin));
+    newMap.delete(twin);
+  }
+}
 for (const k of baseMap.keys()) if (!newMap.has(k)) problems.push(`missing in new build: ${k}`);
-for (const k of newMap.keys()) if (!baseMap.has(k)) problems.push(`only in new build: ${k}`);
+// The CMS admin (its own app in /admin/) is an expected addition; reported, not compared.
+const adminFiles = [...newMap.keys()].filter((k) => k.startsWith('admin/') && !baseMap.has(k));
+for (const k of extra) problems.push(`only in new build: ${k}`);
+const applyRenames = (s) => { for (const [from, to] of assetRename) s = s.split(from).join(to); return s; };
 
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
 function fields(html) {
@@ -85,6 +107,7 @@ let identicalHtml = 0;
 let identicalOther = 0;
 let jsDiffer = 0;
 const flaky = [];
+const adminAdditions = [];
 for (const [k, bf] of baseMap) {
   const nf = newMap.get(k);
   if (!nf) continue;
@@ -94,7 +117,7 @@ for (const [k, bf] of baseMap) {
   }
   if (k.endsWith('.html')) {
     let a = normText(readFileSync(join(baseDir, bf), 'utf8'));
-    let b = normText(readFileSync(join(newDir, nf), 'utf8'));
+    let b = normText(applyRenames(readFileSync(join(newDir, nf), 'utf8')));
     const preloads = (s) => s.match(FLAKY)?.length ?? 0;
     const opacity = (s) => [...s.matchAll(HERO_OPACITY)].map((m) => m[0]).join('|');
     if (preloads(a) !== preloads(b)) flaky.push(`${k}: workbox-range-requests preload`);
@@ -117,17 +140,46 @@ for (const [k, bf] of baseMap) {
   const a = readFileSync(join(baseDir, bf));
   const b = readFileSync(join(newDir, nf));
   const same = textLike ? normText(a.toString('utf8')) === normText(b.toString('utf8')) : a.equals(b);
-  if (same) identicalOther++; else problems.push(`${k}: content differs`);
+  if (same) { identicalOther++; continue; }
+  // _headers / _redirects may only GAIN lines for the CMS admin (/admin/*),
+  // never lose or change any existing line.
+  if (k === '_headers' || k === '_redirects') {
+    // New file = old file with ONE block inserted, and that block is about /admin/.
+    const baseLines = normText(a.toString('utf8')).split('\n');
+    const newLines = normText(b.toString('utf8')).split('\n');
+    let p = 0;
+    while (p < baseLines.length && baseLines[p] === newLines[p]) p++;
+    let s = 0;
+    while (s < baseLines.length - p && baseLines[baseLines.length - 1 - s] === newLines[newLines.length - 1 - s]) s++;
+    const inserted = newLines.slice(p, newLines.length - s);
+    const onlyInserted = p + s === baseLines.length;
+    const aboutAdmin = inserted.some((l) => /\/admin\//.test(l))
+      && inserted.every((l) => !l.trim() || /^#/.test(l) || /\/admin\//.test(l) || /^\s+[A-Za-z-]+: /.test(l));
+    if (onlyInserted && aboutAdmin) {
+      adminAdditions.push(`${k}: ${inserted.filter((l) => l.trim() && !l.startsWith('#')).length} line(s) inserted for /admin/; every existing line unchanged and in order`);
+      identicalOther++;
+      continue;
+    }
+  }
+  problems.push(`${k}: content differs`);
 }
 
 const htmlCount = [...baseMap.keys()].filter((k) => k.endsWith('.html')).length;
-console.log(`files: baseline ${baseFiles.length}, new ${newFiles.length}`);
+console.log(`files: baseline ${baseFiles.length}, new ${newFiles.length}${adminFiles.length ? ` (${adminFiles.length} of them the CMS admin in /admin/)` : ''}`);
 console.log(`HTML pages identical: ${identicalHtml}/${htmlCount}`);
 console.log(`other files byte-identical: ${identicalOther}/${[...baseMap.keys()].filter((k) => !k.endsWith('.html') && !k.endsWith('.js')).length}`);
 console.log(`JavaScript bundles that differ (expected when code changes): ${jsDiffer}`);
 if (flaky.length) {
   console.log('known run-to-run prerender variation (normalised; also seen between two builds of the unchanged baseline):');
   flaky.forEach((f) => console.log(`  ${f}`));
+}
+if (renamed.length) {
+  console.log('same file under another name (bundler kept one of two identical files):');
+  renamed.forEach((x) => console.log(`  ${x}`));
+}
+if (adminAdditions.length) {
+  console.log('expected CMS admin additions:');
+  adminAdditions.forEach((x) => console.log(`  ${x}`));
 }
 if (problems.length) {
   console.log(`\n${problems.length} difference(s):`);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from './Navbar';
 import Footer from './Footer';
@@ -10,32 +10,12 @@ import FaqAccordion from './FaqAccordion';
 import StarfieldBg from './StarfieldBg';
 import ProjectGallery from './ProjectGallery';
 import styles from './FocusServicePage.module.css';
-import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useDocumentMeta, useNoindex } from '../lib/useDocumentMeta';
 import { useStructuredData } from '../lib/useStructuredData';
 import { SITE_URL } from '../lib/siteConfig';
 import { FOCUS_PAGES, FOCUS_PAGE_PATH, publishedLinks, serviceSchema } from '../data/serviceSeo';
 import { PROJECT_GALLERIES } from '../data/projectGalleries';
 
-// Unpublished pages (waiting on photos or approval) stay out of the index
-// even in a production build. Restores whatever robots tag was there.
-function useNoindex(active) {
-  useEffect(() => {
-    if (!active) return undefined;
-    let el = document.querySelector('meta[name="robots"]');
-    const created = !el;
-    const prev = el?.getAttribute('content');
-    if (!el) {
-      el = document.createElement('meta');
-      el.setAttribute('name', 'robots');
-      document.head.appendChild(el);
-    }
-    el.setAttribute('content', 'noindex, follow');
-    return () => {
-      if (created) el.remove();
-      else if (prev !== null) el.setAttribute('content', prev);
-    };
-  }, [active]);
-}
 
 // One template for the narrower service pages in src/data/serviceSeo.js
 // (Chrome Delete and the vehicle-specific pages). Same hero, intro, process
@@ -43,8 +23,9 @@ function useNoindex(active) {
 export default function FocusServicePage({ page }) {
   const path = FOCUS_PAGE_PATH(page.slug);
   const url = `${SITE_URL}${path}`;
-  useDocumentMeta(page.seoTitle, page.metaDescription, url);
-  useNoindex(!page.published);
+  useDocumentMeta(page.seoTitle, page.metaDescription, page.canonicalUrl || url, undefined,
+    { title: page.ogTitle, description: page.ogDescription });
+  useNoindex(!page.published || Boolean(page.noindex));
 
   const crumbs = useMemo(() => [
     { label: 'Home', path: '/' },

@@ -4,7 +4,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import FaqAccordion from './FaqAccordion';
 import styles from './GeoPage.module.css';
-import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useDocumentMeta, useNoindex } from '../lib/useDocumentMeta';
 import { useStructuredData } from '../lib/useStructuredData';
 import { SERVICE_CATALOG, SERVICE_CATEGORY_LABEL, TRUST_COPY, WHY_WRAPTORS_SHARED, SITE_URL, AREA_LINKS, getLocationBySlug } from '../data/geoLocations';
 import { ARTICLES } from '../data/articles';
@@ -19,7 +19,10 @@ const STUDIO_DIRECTIONS_URL = `https://www.google.com/maps/dir/?api=1&destinatio
 // service areas without touching this file.
 export default function GeoPage({ location }) {
   const canonicalUrl = `${SITE_URL}/areas/${location.slug}/`;
-  useDocumentMeta(location.seoTitle, location.metaDescription, canonicalUrl);
+  // Optional CMS overrides (canonical, Open Graph text, noindex); absent = as before.
+  useDocumentMeta(location.seoTitle, location.metaDescription, location.canonicalUrl || canonicalUrl, undefined,
+    { title: location.ogTitle, description: location.ogDescription });
+  useNoindex(Boolean(location.noindex));
   // Service (named exactly as the visible H1) + Home > Area breadcrumb, built
   // once per location so the hook gets a stable object.
   const schema = useMemo(() => ({
