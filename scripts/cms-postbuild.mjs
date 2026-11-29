@@ -25,6 +25,13 @@ const redirectsText = renderRedirects(REDIRECTS, ADMIN_RULES);
 writeFileSync(join(DIST, '_redirects'), redirectsText);
 log(`_redirects: ${REDIRECTS.length} rules${ADMIN_RULES.length ? ' + admin rewrite' : ''} + 404 catch-all`);
 
+// ── 1b. /cms-build.json: which publication this build contains, so the CMS
+// can confirm a publish really is what the live site serves.
+const meta = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'generated', 'meta.generated.json'), 'utf8'));
+writeFileSync(join(DIST, 'cms-build.json'), `${JSON.stringify({ publicationId: meta.publicationId, contentHash: meta.contentHash, source: meta.source })}
+`);
+log(`cms-build.json: publication ${meta.publicationId ?? '(snapshot)'}`);
+
 // ── 2. Internal links ─────────────────────────────────────────────────────────
 const htmlFiles = [];
 (function walk(dir) {

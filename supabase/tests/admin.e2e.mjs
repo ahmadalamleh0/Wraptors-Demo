@@ -1,6 +1,7 @@
 // End-to-end test of the CMS admin in a real browser, against the local
 // stand-in database. Start both first, in two terminals:
 //   npm run cms:local
+//   npm run cms:netlify      (publishing: functions + simulated builds)
 //   npm run admin:dev        (uses .env.admin.local with VITE_CMS_TEST_AUTH=1)
 // then:
 //   node supabase/tests/admin.e2e.mjs
@@ -182,13 +183,15 @@ await test('new article: created as a draft', async () => {
   await ed.page.waitForURL(/\/content\/article\/[0-9a-f-]{36}$/);
   await ed.page.getByText('Draft', { exact: true }).first().waitFor();
 });
-await test('publish: pending changes listed, published (local: recorded), list cleared', async () => {
+await test('publish: pending changes listed, build runs, status reaches "Published and live"', async () => {
   await go(ed.page, '/publish');
   await ed.page.getByRole('heading', { name: /Unpublished changes/ }).waitFor();
   assert.ok(await ed.page.locator('table input[type=checkbox]').count() >= 2);
   await ed.page.getByRole('button', { name: 'Publish all' }).click();
-  await ed.page.getByText(/Recorded as published/).waitFor();
+  await ed.page.locator('.notice', { hasText: 'Publish requested' }).waitFor();
   await ed.page.getByText('Everything saved is live.').waitFor();
+  // The page refreshes the build status by itself (local Netlify stand-in).
+  await ed.page.getByText('Published and live').first().waitFor({ timeout: 60000 });
   assert.equal(await ed.page.getByRole('button', { name: 'Restore…' }).count(), 0, 'editors cannot restore the site');
 });
 await test('article URL change by the editor creates the redirect', async () => {
@@ -221,6 +224,19 @@ await test('second factor too old: the action asks for it again, then goes throu
   await ad.page.getByRole('button', { name: 'Delete' }).click();
   await ad.page.waitForURL(/\/content\/article$/);
   assert.equal(dialogs.filter((m) => /second factor again/.test(m)).length, before + 1, 'asked for the second factor again');
+});
+await test('failed build: shown as failed with the website unchanged; "Rebuild the site" recovers', async () => {
+  await fetch('http://localhost:54998/__sim', { method: 'POST', body: JSON.stringify({ next: 'fail-build' }) });
+  await firstArticle(ad.page);
+  await ad.page.locator('#seo-desc').fill('A description change that goes through a failed build and then a rebuild, checked end to end.');
+  await ad.page.getByRole('button', { name: 'Save', exact: true }).click();
+  await ad.page.getByText('Saved. The change goes live when it is published.').waitFor();
+  await go(ad.page, '/publish');
+  await ad.page.getByRole('button', { name: 'Publish all' }).click();
+  await ad.page.getByText('Build failed (website unchanged)').first().waitFor({ timeout: 60000 });
+  await ad.page.getByText(/The last build failed, so the website still shows the version before it/).waitFor();
+  await ad.page.getByRole('button', { name: 'Rebuild the site' }).click();
+  await ad.page.getByText('Published and live').first().waitFor({ timeout: 60000 });
 });
 await test('publish page: the admin can open a site restore with its comparison', async () => {
   await go(ad.page, '/publish');

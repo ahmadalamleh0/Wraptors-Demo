@@ -63,7 +63,9 @@ const newMap = new Map(newFiles.map((f) => [normName(f), f]));
 const renamed = [];
 const assetRename = new Map();
 const missing = [...baseMap.keys()].filter((k) => !newMap.has(k));
-const extra = [...newMap.keys()].filter((k) => !baseMap.has(k) && !k.startsWith('admin/'));
+// /cms-build.json (which CMS publication a build contains) is also expected.
+const EXPECTED_NEW = (k) => k.startsWith('admin/') || k === 'cms-build.json';
+const extra = [...newMap.keys()].filter((k) => !baseMap.has(k) && !EXPECTED_NEW(k));
 for (const m of missing) {
   const mb = readFileSync(join(baseDir, baseMap.get(m)));
   const twin = extra.find((x) => readFileSync(join(newDir, newMap.get(x))).equals(mb));
@@ -153,10 +155,11 @@ for (const [k, bf] of baseMap) {
     while (s < baseLines.length - p && baseLines[baseLines.length - 1 - s] === newLines[newLines.length - 1 - s]) s++;
     const inserted = newLines.slice(p, newLines.length - s);
     const onlyInserted = p + s === baseLines.length;
-    const aboutAdmin = inserted.some((l) => /\/admin\//.test(l))
-      && inserted.every((l) => !l.trim() || /^#/.test(l) || /\/admin\//.test(l) || /^\s+[A-Za-z-]+: /.test(l));
+    const ours = (l) => /\/admin\/|\/cms-build\.json/.test(l);
+    const aboutAdmin = inserted.some(ours)
+      && inserted.every((l) => !l.trim() || /^#/.test(l) || ours(l) || /^\s+[A-Za-z-]+: /.test(l));
     if (onlyInserted && aboutAdmin) {
-      adminAdditions.push(`${k}: ${inserted.filter((l) => l.trim() && !l.startsWith('#')).length} line(s) inserted for /admin/; every existing line unchanged and in order`);
+      adminAdditions.push(`${k}: ${inserted.filter((l) => l.trim() && !l.startsWith('#')).length} line(s) inserted for /admin/ and /cms-build.json; every existing line unchanged and in order`);
       identicalOther++;
       continue;
     }

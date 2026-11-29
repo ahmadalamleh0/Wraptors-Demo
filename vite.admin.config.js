@@ -30,6 +30,8 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     fs: { allow: [r('.')] },
+    // Local testing: the Netlify functions run in supabase/tests/local-netlify.mjs.
+    proxy: { '/api': 'http://localhost:54998' },
   },
   build: {
     outDir: r('./dist/admin'),

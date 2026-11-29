@@ -69,26 +69,24 @@ export function createApi(getToken) {
     return parse(res);
   }
 
-  // Publishing goes through the Netlify function (it holds the build hook),
-  // which checks the same token with the database before starting a build.
-  async function publish(recordIds, note) {
+  // Publishing goes through the Netlify function (it alone holds the build
+  // hook). It checks this same token with the database before doing anything.
+  // action: publish | rebuild | republish_revision | restore_publication | check_live
+  async function action(name, payload = {}) {
     let res;
     try {
       res = await fetch('/api/cms-publish', {
         method: 'POST', headers: await headers({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ recordIds: recordIds ?? null, note: note ?? '' }),
+        body: JSON.stringify({ action: name, ...payload }),
       });
     } catch {
       throw new ApiError('Cannot reach the publishing service.', { code: 'network' });
     }
-    if (res.status === 404 && CONFIG.testAuth) {
-      // Local testing has no Netlify function: record the publication only.
-      return { ...(await rpc('cms_request_publish', { p_record_ids: recordIds ?? null, p_note: note ?? '' })), localOnly: true };
-    }
     return parse(res);
   }
+  const publish = (recordIds, note) => action('publish', { recordIds: recordIds ?? null, note: note ?? '' });
 
   const publicUrl = (path) => `${CONFIG.supabaseUrl}/storage/v1/object/public/cms-media/${path.split('/').map(encodeURIComponent).join('/')}`;
 
-  return { rpc, upload, removeFile, publish, publicUrl };
+  return { rpc, upload, removeFile, action, publish, publicUrl };
 }

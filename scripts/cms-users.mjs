@@ -10,6 +10,7 @@
 //   node scripts/cms-users.mjs activate <clerk user id> [--yes]
 //   node scripts/cms-users.mjs remove <clerk user id> [--yes]
 //   node scripts/cms-users.mjs set-deploy-secret [--yes]
+//   node scripts/cms-users.mjs set-stale-minutes <minutes> [--yes]   (default 45)
 //
 // Every change is a dry run unless --yes is given. The database refuses to
 // demote, deactivate or remove the last active admin.
@@ -151,6 +152,13 @@ switch (command) {
       });
     break;
   }
+  case 'set-stale-minutes': {
+    const minutes = Number(positional[0]);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) die('Give a number of minutes from 1 to 1440.');
+    await confirmOrDryRun(`A build that sends no result for ${minutes} minutes will count as failed.`,
+      () => rpc('cms_admin_set_stale_build_minutes', { p_minutes: minutes }));
+    break;
+  }
   default:
-    die('Commands: list | add | set-role | deactivate | activate | remove | set-deploy-secret (see the top of this file).');
+    die('Commands: list | add | set-role | deactivate | activate | remove | set-deploy-secret | set-stale-minutes (see the top of this file).');
 }

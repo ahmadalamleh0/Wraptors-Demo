@@ -22,3 +22,8 @@
 
 /admin/assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Which CMS publication this build contains (checked by the CMS after a publish).
+/cms-build.json
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache

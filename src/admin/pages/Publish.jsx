@@ -7,7 +7,7 @@ import { errorText, formatDate } from '../format';
 
 const STATUS = {
   requested: 'Publish requested', queued: 'Waiting for the current build', building: 'Build running',
-  succeeded: 'Deployed, checking the live site', verified: 'Published', failed: 'Build failed', superseded: 'Included in a later build',
+  succeeded: 'Deployed, checking the live site', verified: 'Published and live', failed: 'Build failed (website unchanged)', superseded: 'Included in a later build',
 };
 const CHANGE = { add: 'New', update: 'Changed', remove: 'Removed' };
 const KIND = { seed: 'Initial import', publish: 'Publish', republish_revision: 'Version put back live', restore_snapshot: 'Site restored' };
@@ -38,17 +38,48 @@ export default function Publish() {
 
   const linked = useMemo(() => new Set((pending ?? []).filter((x) => x.caused_by_record_id).map((x) => x.record_id)), [pending]);
 
+  // While a build is on its way, refresh its status every few seconds.
+  const active = requests.some((r) => ['requested', 'queued', 'building', 'succeeded'].includes(r.status));
+  useEffect(() => {
+    if (!active) return undefined;
+    const t = setInterval(() => {
+      api.rpc('cms_dashboard').then((d) => setRequests(d.requests)).catch(() => {});
+    }, 8000);
+    return () => clearInterval(t);
+  }, [active, api]);
+
+  const describe = (r) => (r.nothingToPublish ? { tone: 'info', text: 'Nothing to publish.' }
+    : r.status === 'duplicate' ? { tone: 'info', text: 'Already requested a moment ago.' }
+      : r.status === 'queued' ? { tone: 'success', text: 'Publish requested. It builds right after the build that is running now.' }
+        : { tone: 'success', text: 'Publish requested. The website is rebuilding; this usually takes a few minutes.' });
+
   async function publish(all) {
     setBusy(true); setMessage(null);
     try {
       const r = await run(() => api.publish(all ? null : [...selected], note));
       setNote('');
-      await load();
-      setMessage(r.nothingToPublish ? { tone: 'info', text: 'Nothing to publish.' }
-        : { tone: 'success', text: r.localOnly ? 'Recorded as published (local test: no build is started).'
-          : r.status === 'queued' ? 'Publish requested. It builds right after the build that is running now.'
-            : 'Publish requested. The website is rebuilding; this takes a few minutes.' });
-    } catch (e) { setMessage({ tone: 'error', text: errorText(e) }); } finally { setBusy(false); }
+      setMessage(describe(r));
+    } catch (e) { setMessage({ tone: 'error', text: errorText(e) }); } finally {
+      await load().catch(() => {});
+      setBusy(false);
+    }
+  }
+
+  async function rebuild() {
+    setBusy(true); setMessage(null);
+    try { setMessage(describe(await run(() => api.action('rebuild')))); }
+    catch (e) { setMessage({ tone: 'error', text: errorText(e) }); }
+    finally { await load().catch(() => {}); setBusy(false); }
+  }
+
+  async function checkLive() {
+    setBusy(true); setMessage(null);
+    try {
+      const r = await api.action('check_live');
+      setMessage(!r.checked ? { tone: 'info', text: r.message }
+        : r.verified ? { tone: 'success', text: 'Confirmed: the live website shows this publication.' }
+          : { tone: 'info', text: 'The live website does not show it yet. Netlify may still be updating; check again in a minute.' });
+    } catch (e) { setMessage({ tone: 'error', text: errorText(e) }); } finally { await load().catch(() => {}); setBusy(false); }
   }
 
   async function openRestore(p) {
@@ -58,11 +89,11 @@ export default function Publish() {
   async function doRestore() {
     setBusy(true);
     try {
-      await run(() => api.rpc('cms_restore_publication', { p_publication_id: restore.pub.id, p_keep_newer_drafts: restore.keep }));
+      await run(() => api.action('restore_publication', { publicationId: restore.pub.id, keepNewerDrafts: restore.keep }));
       setRestore(null);
       await load();
       setMessage({ tone: 'success', text: `The website is going back to publication ${restore.pub.id}.` });
-    } catch (e) { setMessage({ tone: 'error', text: errorText(e) }); } finally { setBusy(false); }
+    } catch (e) { setMessage({ tone: 'error', text: errorText(e) }); await load().catch(() => {}); } finally { setBusy(false); }
   }
 
   if (!pending) return message ? <Notice tone={message.tone}>{message.text}</Notice> : <Spinner />;
@@ -117,6 +148,15 @@ export default function Publish() {
             ))}
           </ul>
         )}
+        {requests[0]?.status === 'failed' && (
+          <Notice tone="info">The last build failed, so the website still shows the version before it. Nothing published is lost:
+            fix the problem named above if there is one, then rebuild.</Notice>
+        )}
+        <div className="row wrap top-gap">
+          {requests[0]?.status === 'succeeded' && <button type="button" className="btn btn-sm" disabled={busy} onClick={checkLive}>Check the live site</button>}
+          <button type="button" className="btn btn-sm" disabled={busy || active}
+            title={active ? 'A build is already on its way' : 'Build the website again from what is published now'} onClick={rebuild}>Rebuild the site</button>
+        </div>
       </section>
 
       <section className="card table-card">

@@ -15,7 +15,9 @@
     "cms:users": "node scripts/cms-users.mjs",
     "verify:build": "node scripts/verify-build.mjs",
     "admin:dev": "vite --config vite.admin.config.js --mode admin",
-    "cms:local": "node supabase/tests/local-api.mjs"
+    "cms:local": "node supabase/tests/local-api.mjs",
+    "cms:netlify": "node supabase/tests/local-netlify.mjs",
+    "test:cms-publish": "node supabase/tests/publishing.test.mjs"
   },
   "dependencies": {
     "@clerk/react": "^6.19.7",

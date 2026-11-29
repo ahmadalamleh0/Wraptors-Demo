@@ -171,7 +171,7 @@ await test('only the intended functions are executable by anon and authenticated
     'public.cms_restore_publication', 'public.cms_register_media', 'public.cms_set_media_alt', 'public.cms_set_image_alt',
     'public.cms_delete_media', 'public.cms_set_export_floor', 'public.cms_list_records', 'public.cms_get_record',
     'public.cms_record_history', 'public.cms_dashboard', 'public.cms_activity', 'public.cms_list_publications',
-    'public.cms_publication_diff', 'public.cms_list_media', 'public.cms_seo_overview']);
+    'public.cms_publication_diff', 'public.cms_list_media', 'public.cms_seo_overview', 'public.cms_request_rebuild']);
   assert.deepEqual(rows.filter((r) => r.anon && !anonOk.has(r.f)).map((r) => r.f), []);
   assert.deepEqual(rows.filter((r) => r.authd && !authOk.has(r.f)).map((r) => r.f), []);
 });

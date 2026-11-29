@@ -79,7 +79,7 @@ export default function History({ recordId, current, onClose, onRestored, isAdmi
                       <button type="button" className="btn btn-primary" disabled={busy || sel.key !== current.key}
                         title={sel.key !== current.key ? 'This version used another URL: restore it as a draft instead.' : ''}
                         onClick={() => window.confirm('Put this version back on the live website? The working copy is not changed.')
-                          && act(() => api.rpc('cms_republish_revision', { p_revision_id: sel.id }),
+                          && act(() => api.action('republish_revision', { revisionId: sel.id }),
                             `Version ${sel.id} is going back live. The website rebuilds shortly.`)}>
                         Put this version back live
                       </button>

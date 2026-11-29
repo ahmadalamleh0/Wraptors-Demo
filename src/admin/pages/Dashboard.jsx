@@ -9,7 +9,7 @@ import { ACTION_LABEL, errorText, formatDate } from '../format';
 
 const STATUS = {
   requested: 'Publish requested', queued: 'Waiting for the current build', building: 'Build running',
-  succeeded: 'Deployed, checking', verified: 'Published', failed: 'Build failed', superseded: 'Included in a later build',
+  succeeded: 'Deployed, checking the live site', verified: 'Published and live', failed: 'Build failed (website unchanged)', superseded: 'Included in a later build',
 };
 const TYPE_KEY = { article: 'article', location: 'location', focus_page: 'focus_page', page_seo: 'page_seo' };
 
