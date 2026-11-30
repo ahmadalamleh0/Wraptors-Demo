@@ -321,7 +321,9 @@ async function main() {
     skipped.forEach((s) => console.log(`  - ${s}`));
     // A production build with no indexable pages means something upstream
     // is wrong (e.g. the robots meta) — fail rather than publish an empty map.
-    if (process.env.CONTEXT === 'production' && sitemapUrls.length === 0) {
+    // SITE_NOINDEX=1 (the CMS staging site) is noindex on purpose, so its
+    // sitemap is empty by design.
+    if (process.env.CONTEXT === 'production' && process.env.SITE_NOINDEX !== '1' && sitemapUrls.length === 0) {
       failures.push({ route: 'sitemap.xml', error: 'no indexable pages in a production build' });
     }
 

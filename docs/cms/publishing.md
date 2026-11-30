@@ -47,7 +47,7 @@ branch, so the whole loop runs for real without touching wraptorsdubai.com.
 
    Functions are found in `netlify/functions` automatically. On the
    staging site, the production branch is the branch under test (now
-   `cms/build-time`).
+   `cms/service-page-editor`).
 2. **Build hook**: Site configuration > Build & deploy > Build hooks > Add
    build hook, on the site's production branch. Copy the URL straight into
    step 5; it is a secret.
@@ -75,6 +75,13 @@ branch, so the whole loop runs for real without touching wraptorsdubai.com.
 
    Mark the three secrets "Contains secret values".
 
+   Scopes: limiting a variable to "Functions only" needs Netlify Pro. On
+   the current Personal plan every variable reaches builds and functions
+   alike. That is acceptable: the build runs only this repository's code,
+   Vite puts only `VITE_` variables into the site, and Netlify's secret
+   scanning plus our own `dist/` check would catch a leak. With Pro, set
+   the scopes below.
+
    | Name | Value | Scopes | Secret |
    |---|---|---|---|
    | `NETLIFY_BUILD_HOOK_URL` | this site's build hook (step 2) | **Functions only** | yes |
@@ -86,6 +93,7 @@ branch, so the whole loop runs for real without touching wraptorsdubai.com.
    | `VITE_CMS_SUPABASE_ANON_KEY` | same as `CMS_SUPABASE_ANON_KEY` | Builds | no |
    | `VITE_CLERK_PUBLISHABLE_KEY` | this environment's Clerk publishable key (staging: development `pk_test_…`; production: `pk_live_…`) | Builds | no |
    | `CMS_SITE_URL` | **staging only**: the staging site's address | Functions | no |
+   | `SITE_NOINDEX` | **staging only**: `1`. Every page gets `noindex, nofollow`, GA4 is left out, the sitemap is empty. Never set it on the production site. | Builds | no |
 
    Never add `SUPABASE_SERVICE_ROLE_KEY` or `CLERK_SECRET_KEY` to Netlify.
 6. **Publishing settings:** keep **auto publishing on** and deploys

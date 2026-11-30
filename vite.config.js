@@ -168,7 +168,11 @@ const studioContactHtml = {
   transformIndexHtml: (html) => html.replaceAll('%STUDIO_PHONE%', STUDIO_PHONE).replaceAll('%STUDIO_EMAIL%', STUDIO_EMAIL),
 }
 
-const IS_PRODUCTION_CONTEXT = process.env.CONTEXT === 'production'
+// SITE_NOINDEX=1 marks a production-context build that must stay out of
+// search and analytics (the separate CMS staging site): it gets the same
+// noindex meta and no GA4, exactly like a deploy preview. Unset (the live
+// site), nothing changes.
+const IS_PRODUCTION_CONTEXT = process.env.CONTEXT === 'production' && process.env.SITE_NOINDEX !== '1'
 
 // Google Analytics 4 — the official Google tag (gtag.js), added to the shared
 // template so every prerendered page has it exactly once. Production builds
