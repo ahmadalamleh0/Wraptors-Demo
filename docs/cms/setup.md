@@ -1,55 +1,57 @@
-# CMS setup: staging and production
+# CMS setup: production, with staging for testing
 
-The CMS runs in two fully separate environments. Staging edits and
-publishing tests can never change the content production builds from:
+One CMS publishes to one website, the existing Netlify site `wraptorsdubai`
+(wraptorsdubai.com). A second, fully separate environment exists only for
+testing on your machine and is never connected to Netlify:
 
-| | Staging | Production |
+| | Production | Staging (local testing only) |
 |---|---|---|
-| Netlify site | a separate staging site | the existing Wraptors Dubai site (wraptorsdubai.com) |
-| Supabase project | its own project, e.g. `wraptors-dubai-cms-staging` | its own project, e.g. `wraptors-dubai-cms-production` |
-| Clerk | the application's **development** instance | the same application's **production** instance |
-| Credentials on your machine | `.env.cms.staging.local` | `.env.cms.production.local` |
-| When | now, for the real integration tests | at go-live, separately approved |
+| Website | the existing Netlify site `wraptorsdubai` (wraptorsdubai.com) | none: local admin and builds only |
+| Supabase project | its own project, e.g. `wraptors-dubai-cms-production` | its own project (`wraptors-dubai-cms-staging`, set up 2026-11-29) |
+| Clerk | the application's **production** instance (tied to wraptorsdubai.com) | the same application's **development** instance |
+| Credentials on your machine | `.env.cms.production.local` | `.env.cms.staging.local` |
 
 Both databases are seeded from the same original website content. Each
 Supabase project trusts only its own Clerk instance, so a key wired to the
-wrong environment is refused rather than reaching the other database.
+wrong environment is refused rather than reaching the other database. On
+the live site, the production guard (`publishing.md`) also refuses any
+staging Supabase value or Clerk development key before anything is built
+or published.
 
-Nothing here touches the live website: the public site doesn't use Supabase
-or Clerk at runtime.
+The public site doesn't use Supabase or Clerk at runtime: it is built from
+the CMS content, and a failed build leaves the previous website live.
 
 ## Where each credential lives
 
 Secrets never go into chat, git, or a `VITE_` variable.
 
-| Credential | Secret? | Your machine | Staging Netlify site | Production Netlify site |
-|---|---|---|---|---|
-| Supabase project URL | no | `SUPABASE_URL` in that environment's `.env.cms.<env>.local` | `CMS_SUPABASE_URL`, `VITE_CMS_SUPABASE_URL` (staging project) | the same two names (production project) |
-| Supabase **anon** key (legacy) | no | not needed | `CMS_SUPABASE_ANON_KEY`, `VITE_CMS_SUPABASE_ANON_KEY` (staging) | the same (production) |
-| Supabase **service_role** key (legacy) | **yes** | `SUPABASE_SERVICE_ROLE_KEY` in `.env.cms.<env>.local` | **never** | **never** |
-| Supabase database password | **yes** | password manager only | – | – |
-| Clerk publishable key | no | not needed | `VITE_CLERK_PUBLISHABLE_KEY` = development key (`pk_test_…`) | `VITE_CLERK_PUBLISHABLE_KEY` = production key (`pk_live_…`) |
-| Clerk secret key | **yes** | `CLERK_SECRET_KEY` in `.env.cms.<env>.local` (optional) | **never** | **never** |
-| Netlify build hook URL | **yes** | – | `NETLIFY_BUILD_HOOK_URL`, the staging site's own hook | `NETLIFY_BUILD_HOOK_URL`, the production site's own hook |
-| Deploy notification JWS secret | **yes** | – | `CMS_NETLIFY_WEBHOOK_SECRET`, its own value | `CMS_NETLIFY_WEBHOOK_SECRET`, a different value |
-| Deploy-event secret | **yes** | written once to `cms-deploy-secret.<env>.local`, then deleted | `CMS_DEPLOY_EVENT_SECRET` (from the staging database) | `CMS_DEPLOY_EVENT_SECRET` (from the production database) |
-| Site address for the live check | no | – | `CMS_SITE_URL` = the staging site's address | not set (defaults to wraptorsdubai.com) |
+| Credential | Secret? | Your machine | Netlify site `wraptorsdubai` (Production context only) |
+|---|---|---|---|
+| Supabase project URL | no | `SUPABASE_URL` in `.env.cms.<env>.local` | `CMS_SUPABASE_URL`, `VITE_CMS_SUPABASE_URL` (production project) |
+| Supabase **anon** key (legacy) | no | not needed | `CMS_SUPABASE_ANON_KEY`, `VITE_CMS_SUPABASE_ANON_KEY` (production) |
+| Supabase **service_role** key (legacy) | **yes** | `SUPABASE_SERVICE_ROLE_KEY` in `.env.cms.<env>.local` | **never** |
+| Supabase database password | **yes** | password manager only | – |
+| Clerk publishable key | no | not needed | `VITE_CLERK_PUBLISHABLE_KEY` = production key (`pk_live_…`) |
+| Clerk secret key | **yes** | `CLERK_SECRET_KEY` in `.env.cms.<env>.local` (optional) | **never** |
+| Netlify build hook URL | **yes** | – | `NETLIFY_BUILD_HOOK_URL` |
+| Deploy notification JWS secret | **yes** | – | `CMS_NETLIFY_WEBHOOK_SECRET` |
+| Deploy-event secret | **yes** | written once to `cms-deploy-secret.production.local`, then deleted | `CMS_DEPLOY_EVENT_SECRET` (from the production database) |
 
 Every `*.local` file is git-ignored. The local scripts read only the file
 for the environment named with `--target staging|production`, never the
 shell environment, and print which project they're working on first.
 
-The exact Netlify settings (scopes and deploy contexts) are in
-`publishing.md`.
+The exact Netlify steps are in `publishing.md`.
 
 ## 1. Supabase project (once per environment)
 
 1. **Create the project.** Create a **new** project for the environment;
    never reuse another client's project, or the other environment's.
-   - Production needs a plan that does not pause inactive projects
-     (Pro): a paused database makes publishing builds fail.
-   - Staging can be on the Free plan if you accept resuming it from the
-     dashboard after a week without use.
+   - Production: the Free plan pauses a project after a week without
+     use. While paused, publishing and any push to `main` fail safely
+     (the live website stays as it was) until you resume it in the
+     dashboard. Free also has no restorable backups. Pro removes both.
+   - Staging can stay on the Free plan.
 2. **Run the migrations.** Open the SQL editor and run **all eight** files
    in `supabase/migrations/`, one at a time, **in this order**:
    1. `20261128120000_cms_access.sql`
@@ -77,15 +79,19 @@ The exact Netlify settings (scopes and deploy contexts) are in
 ## 2. Clerk instance (once per environment)
 
 One Clerk application, "Wraptors Dubai CMS", has two instances:
-- **Development**: works on any address (localhost, the staging site) and
-  is used by staging.
+- **Development**: works on any address (localhost, drafts) and is used
+  by staging. Set up 2026-11-29: invitation-only, MFA required, linked to
+  the staging Supabase project.
 - **Production**: tied to wraptorsdubai.com through DNS records Clerk
-  lists, and created at go-live.
+  lists (in Netlify DNS), and created at go-live. It only works on
+  wraptorsdubai.com, so production sign-in can first be tried on the live
+  `/admin/`. MFA on a production instance needs Clerk's Pro plan.
 
 Users and settings are separate per instance, so do every step below on
 each.
 
-1. **Sign-in method:** email + password.
+1. **Sign-in method:** email + password only. Turn social sign-in (such
+   as Google) off.
 2. **Restrict sign-ups.** User & authentication > Restrictions: sign-up mode
    *Restricted* (invitations only).
 3. **Require MFA.** User & authentication > Multi-factor:
@@ -130,6 +136,8 @@ continue.
 
 ## 5. First admin (once per environment)
 
+The examples use `--target staging`; for production use `--target production`.
+
 User ids differ between Clerk instances, so this is done separately for each.
 
 1. In the instance, invite yourself (Users > Invite). Accept, set a password
@@ -144,6 +152,8 @@ User ids differ between Clerk instances, so this is done separately for each.
    ```
 
 ## 6. Seed the content (once per environment)
+
+The examples use `--target staging`; for production use `--target production`.
 
 Both databases start from the same original content: the content in the
 code being deployed, plus the 15 legacy redirects from `public/_redirects`.
@@ -164,10 +174,12 @@ Existing records, including edits made in the CMS, are never overwritten.
 
 ## 7. More users (the SEO specialist)
 
-Invite them in the right Clerk instance, let them set up MFA, then:
+Invite them in the right Clerk instance (production for the live CMS),
+let them set up their own authenticator app at first sign-in, then:
 
 ```
-node scripts/cms-users.mjs add user_yyyyyyyy --role seo_editor --label "SEO specialist" --target staging --yes
+node scripts/cms-users.mjs add user_yyyyyyyy --role seo_editor --label "SEO specialist" --target production
+node scripts/cms-users.mjs add user_yyyyyyyy --role seo_editor --label "SEO specialist" --target production --yes
 ```
 
 Other commands are `list`, `set-role`, `deactivate`, `activate` and
@@ -176,8 +188,9 @@ The database refuses to demote, deactivate or remove the last active admin.
 
 ## 8. Netlify
 
-See `publishing.md`: each site gets its own build hook, deploy
-notifications, deploy-event secret and environment variables.
+Production only, on the existing `wraptorsdubai` site: see `publishing.md`
+for the build hook, deploy notifications, deploy-event secret and
+environment variables. Staging is never configured on Netlify.
 
 ## Checking the database rules
 

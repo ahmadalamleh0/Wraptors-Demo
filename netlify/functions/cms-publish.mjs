@@ -5,7 +5,7 @@
 // time). Only if the database accepts does this function call the build hook,
 // which it alone knows. Nothing the browser sends is trusted beyond the action
 // name and its arguments, which the database validates again.
-import { json, liveShowsPublication, recordDeployEvent, rpc, triggerBuild } from '../lib/cms-server.mjs';
+import { json, liveMisconfigured, liveShowsPublication, recordDeployEvent, rpc, triggerBuild } from '../lib/cms-server.mjs';
 
 const ACTIONS = {
   publish: (b) => ['cms_request_publish', {
@@ -19,8 +19,10 @@ const ACTIONS = {
   }],
 };
 
-export default async (req) => {
+export default async (req, context) => {
   if (req.method !== 'POST') return json(405, { message: 'Use POST.' });
+  const misconfigured = liveMisconfigured(context);
+  if (misconfigured) return misconfigured;
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
   if (!token) return json(401, { code: '42501', message: 'Sign in to publish.' });
 

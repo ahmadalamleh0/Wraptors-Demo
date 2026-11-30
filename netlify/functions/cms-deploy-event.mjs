@@ -5,16 +5,18 @@
 // database (with the shared deploy secret), confirms a succeeded build really
 // is what the live site serves (/cms-build.json), and starts the one queued
 // follow-up build, if publishes arrived while this build ran.
-import { json, liveShowsPublication, recordDeployEvent, requestIdFromTitle, triggerBuild, env, verifyNetlifySignature } from '../lib/cms-server.mjs';
+import { json, liveMisconfigured, liveShowsPublication, recordDeployEvent, requestIdFromTitle, triggerBuild, env, verifyNetlifySignature } from '../lib/cms-server.mjs';
 
 const BUILDING = new Set(['new', 'enqueued', 'building', 'uploading', 'uploaded', 'preparing', 'prepared', 'processing', 'processed']);
 
-export default async (req) => {
+export default async (req, context) => {
   if (req.method !== 'POST') return json(405, { message: 'Use POST.' });
   const raw = await req.text();
   if (!verifyNetlifySignature(req.headers.get('x-webhook-signature'), raw, env('CMS_NETLIFY_WEBHOOK_SECRET'))) {
     return json(401, { message: 'Invalid signature.' });
   }
+  const misconfigured = liveMisconfigured(context);
+  if (misconfigured) return misconfigured;
   let deploy;
   try { deploy = JSON.parse(raw); } catch { return json(400, { message: 'Invalid payload.' }); }
 

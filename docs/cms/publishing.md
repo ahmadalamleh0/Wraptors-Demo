@@ -23,88 +23,110 @@ Netlify deploy notifications ──signed──► /api/cms-deploy-event
 | Repeated and concurrent requests | One build at a time. Later publishes wait as "queued" and fold into one follow-up build; a repeated click publishes nothing. Database transactions are serialised with an advisory lock. |
 | Proof it went live | Each build writes `/cms-build.json` with its publication number; after a successful deploy the function reads it from the live site before saying "Published and live". |
 
-## Netlify setup (per site; nothing here is done yet)
+## Netlify setup (the existing wraptorsdubai site; nothing here is done yet)
 
-There are two Netlify sites, each wired to its own database and Clerk
-instance (see `setup.md`):
-- the **staging site**, a separate site, set up first for the real tests
-- the **production site**, the existing wraptorsdubai.com site, set up at
-  go-live
+One CMS publishes to one website: the existing Netlify site `wraptorsdubai`
+(wraptorsdubai.com), which builds `main` from GitHub. It is wired to the
+**production** Supabase project and the **production** Clerk instance
+(`setup.md`). The staging Supabase project and the Clerk development
+instance are for local testing only and are never set on Netlify.
 
-Every value below is the site's **own**: never copy a staging value to
-production or the other way round.
-
-Publishing only completes for a site's **production** deploys:
+Publishing only completes for **production** deploys:
 - `cms-deploy-event` ignores any other deploy context
-- a build hook builds a branch, never a deploy preview
+- the build hook builds `main`, never a deploy preview
 
-The staging site therefore builds the branch under test as its production
-branch, so the whole loop runs for real without touching wraptorsdubai.com.
+Every CMS variable is set in the **Production** deploy context only, so
+deploy previews and drafts build from the committed snapshot and can never
+start a live build.
 
-1. **Build settings**:
-   - build command `npm run build`
-   - publish directory `dist`
+**Production guard.** On the live site, the build's first step and both
+functions refuse to run with:
+- the staging Supabase project;
+- a Clerk key that isn't a production (`pk_live_`) key for
+  wraptorsdubai.com;
+- build and admin pointing at different projects;
+- an anon key that isn't an anon key of the same project;
+- `SITE_NOINDEX=1`, or a `CMS_SITE_URL` that points elsewhere.
 
-   Functions are found in `netlify/functions` automatically. On the
-   staging site, the production branch is the branch under test (now
-   `cms/service-page-editor`).
+A refused build stops before anything is built, so the live website stays
+as it was. A refused function publishes nothing. See
+`netlify/lib/cms-env-guard.mjs`; tests: `npm run test:cms-guard`.
+
+Do these steps after the production database is seeded and the release
+commit is verified, before `main` moves to that commit. Until then the
+live code doesn't use any of them.
+
+1. **Build settings** (unchanged): build command `npm run build`, publish
+   directory `dist`, production branch `main`. Functions are found in
+   `netlify/functions` automatically.
 2. **Build hook**: Site configuration > Build & deploy > Build hooks > Add
-   build hook, on the site's production branch. Copy the URL straight into
-   step 5; it is a secret.
+   build hook, branch `main`. Copy the URL straight into step 5; it is a
+   secret.
 3. **Deploy notifications.**
    - Make a long random secret in your own terminal:
      `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
    - Site configuration > Notifications > Deploy notifications > Add
      notification > HTTP POST request, three times: "Deploy started",
      "Deploy succeeded", "Deploy failed".
-   - URL: `https://<site address>/api/cms-deploy-event`. For staging that's
-     the staging site's address; for production,
-     `https://wraptorsdubai.com/api/cms-deploy-event`.
+   - URL: `https://wraptorsdubai.com/api/cms-deploy-event`.
    - JWS secret token: that random secret.
-4. **Deploy secret** (with that environment's database):
-   - Run `node scripts/cms-users.mjs set-deploy-secret --target staging --yes`
-     (or `--target production`). It stores only a hash in that database and
-     writes the secret to `cms-deploy-secret.<target>.local`, without
-     printing it.
+4. **Deploy secret** (production database):
+   - Run `node scripts/cms-users.mjs set-deploy-secret --target production --yes`.
+     It stores only a hash in the database and writes the secret to
+     `cms-deploy-secret.production.local`, without printing it.
    - After step 5, delete the file.
 5. **Environment variables** (Site configuration > Environment variables).
-   Use the **Production** deploy context for every variable:
-   - on the production site, a deploy preview then has no build hook and
-     can never start a live build
-   - on the staging site, it keeps both sites set up the same way
-
-   Mark the three secrets "Contains secret values".
+   - Use the **Production** deploy context for every variable.
+   - Mark the three secrets "Contains secret values".
+   - The repository is public: keep Netlify's sensitive variable policy
+     on "Require approval" for deploy previews from forks.
 
    Scopes: limiting a variable to "Functions only" needs Netlify Pro. On
    the current Personal plan every variable reaches builds and functions
-   alike. That is acceptable: the build runs only this repository's code,
-   Vite puts only `VITE_` variables into the site, and Netlify's secret
-   scanning plus our own `dist/` check would catch a leak. With Pro, set
-   the scopes below.
+   alike. That is acceptable:
+   - the build runs only this repository's code;
+   - Vite puts only `VITE_` variables into the site;
+   - the guard refuses a `service_role` key in a `VITE_` variable;
+   - Netlify's secret scanning would catch a leak.
+
+   With Pro, set the scopes below.
 
    | Name | Value | Scopes | Secret |
    |---|---|---|---|
-   | `NETLIFY_BUILD_HOOK_URL` | this site's build hook (step 2) | **Functions only** | yes |
-   | `CMS_NETLIFY_WEBHOOK_SECRET` | this site's JWS secret (step 3) | **Functions only** | yes |
-   | `CMS_DEPLOY_EVENT_SECRET` | this database's deploy secret (step 4) | **Functions only** | yes |
-   | `CMS_SUPABASE_URL` | this environment's project URL | Builds + Functions | no |
-   | `CMS_SUPABASE_ANON_KEY` | this environment's legacy anon key | Builds + Functions | no |
+   | `NETLIFY_BUILD_HOOK_URL` | the build hook (step 2) | **Functions only** | yes |
+   | `CMS_NETLIFY_WEBHOOK_SECRET` | the JWS secret (step 3) | **Functions only** | yes |
+   | `CMS_DEPLOY_EVENT_SECRET` | the production database's deploy secret (step 4) | **Functions only** | yes |
+   | `CMS_SUPABASE_URL` | production project URL | Builds + Functions | no |
+   | `CMS_SUPABASE_ANON_KEY` | production legacy anon key | Builds + Functions | no |
    | `VITE_CMS_SUPABASE_URL` | same as `CMS_SUPABASE_URL` | Builds | no |
    | `VITE_CMS_SUPABASE_ANON_KEY` | same as `CMS_SUPABASE_ANON_KEY` | Builds | no |
-   | `VITE_CLERK_PUBLISHABLE_KEY` | this environment's Clerk publishable key (staging: development `pk_test_…`; production: `pk_live_…`) | Builds | no |
-   | `CMS_SITE_URL` | **staging only**: the staging site's address | Functions | no |
-   | `SITE_NOINDEX` | **staging only**: `1`. Every page gets `noindex, nofollow`, GA4 is left out, the sitemap is empty. Never set it on the production site. | Builds | no |
+   | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk **production** publishable key (`pk_live_…`) | Builds | no |
 
-   Never add `SUPABASE_SERVICE_ROLE_KEY` or `CLERK_SECRET_KEY` to Netlify.
+   - Don't set `CMS_SITE_URL`; the live check defaults to wraptorsdubai.com.
+   - Never set `SITE_NOINDEX` on this site; the guard refuses it.
+   - Never add `SUPABASE_SERVICE_ROLE_KEY` or `CLERK_SECRET_KEY` to Netlify.
 6. **Publishing settings:** keep **auto publishing on** and deploys
-   **unlocked**. Locked deploys would hold back successful builds; the CMS
-   would then show "Deployed, checking the live site" and never
-   "Published and live".
+   **unlocked**, as they are now. Locked deploys would hold back successful
+   builds; the CMS would then show "Deployed, checking the live site" and
+   never "Published and live".
+
+Rollback: Netlify > Deploys > the previous deploy > "Publish deploy". The
+CMS database is not affected; to undo content, restore the earlier version
+in the CMS and publish.
+
+Credits: every publish is one production deploy (15 credits on the Personal
+plan; failed builds are free). Publish a batch of edits together rather
+than one at a time.
+
+`SITE_NOINDEX=1` remains available for a separate, non-live site that
+builds in the production context (every page `noindex, nofollow`, no GA4,
+empty sitemap). It is not used in the single-site setup.
 
 ## Testing locally
 
 ```
 npm run test:cms-publish      # starts both stand-ins itself; 15 checks
+npm run test:cms-guard        # the production guard; 19 checks
 ```
 
 Or by hand, with the admin: `npm run cms:local`, `npm run cms:netlify`,

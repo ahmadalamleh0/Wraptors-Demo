@@ -24,6 +24,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GENERATED_DIR, bundledImageKeys, contentHash, recordsToContent, validateContent, writeGenerated } from './cms/lib.mjs';
+import { isLiveSite, liveCmsProblems } from '../netlify/lib/cms-env-guard.mjs';
 
 const env = process.env;
 const onNetlifyProduction = env.NETLIFY === 'true' && env.CONTEXT === 'production';
@@ -60,6 +61,14 @@ async function fetchWithRetry(url, options, tries = 3) {
     }
     await new Promise((r) => setTimeout(r, 1000 * i));
   }
+}
+
+// Production guard: a production Netlify build of the live site (Netlify's
+// SITE_NAME / URL) must use the production CMS only: never the staging
+// project, never a Clerk development key.
+if (onNetlifyProduction && isLiveSite({ siteName: env.SITE_NAME, url: env.URL })) {
+  const problems = liveCmsProblems((name) => env[name]);
+  if (problems.length) fail(`refusing a production build with these CMS settings:\n  - ${problems.join('\n  - ')}`);
 }
 
 const bundled = new Set(bundledImageKeys());

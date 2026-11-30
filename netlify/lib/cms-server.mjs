@@ -10,8 +10,19 @@
 //   CMS_NETLIFY_WEBHOOK_SECRET               secret: JWS secret of the Netlify deploy notifications
 //   CMS_SITE_URL                             optional, default https://wraptorsdubai.com
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { isLiveSite, liveCmsProblems } from './cms-env-guard.mjs';
 
 export const env = (name) => globalThis.Netlify?.env?.get(name) ?? process.env[name];
+
+// On the live site, refuse to act unless the functions use the production
+// CMS (cms-env-guard.mjs). Details go to the function log, not the caller.
+export function liveMisconfigured(context) {
+  if (!isLiveSite({ siteName: context?.site?.name, url: context?.site?.url })) return null;
+  const problems = liveCmsProblems(env, 'functions');
+  if (!problems.length) return null;
+  console.error(`[cms] production guard: ${problems.join(' ')}`);
+  return json(500, { message: 'The CMS is not configured correctly for this site. Nothing was published.' });
+}
 
 export function json(status, body) {
   return new Response(JSON.stringify(body), {

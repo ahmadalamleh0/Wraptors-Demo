@@ -47,6 +47,7 @@ const functions = {
 // Isolated workspace for the export: scripts + data, node_modules linked.
 const WORK = mkdtempSync(join(tmpdir(), 'cms-local-build-'));
 cpSync(join(ROOT, 'scripts'), join(WORK, 'scripts'), { recursive: true });
+cpSync(join(ROOT, 'netlify', 'lib'), join(WORK, 'netlify', 'lib'), { recursive: true }); // the export's production guard
 cpSync(join(ROOT, 'src', 'data'), join(WORK, 'src', 'data'), { recursive: true });
 symlinkSync(join(ROOT, 'node_modules'), join(WORK, 'node_modules'), 'junction');
 // Each successful build gets its own folder; going live switches which one is
