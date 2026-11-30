@@ -31,9 +31,10 @@ const { ARTICLES, CATEGORIES } = await import('../../src/data/articles.js');
 const { LOCATIONS } = await import('../../src/data/geoLocations.js');
 const { FOCUS_PAGES, SERVICE_DETAILS } = await import('../../src/data/serviceSeo.js');
 const { SERVICE_FAQS } = await import('../../src/data/serviceFaqs.js');
+const { SERVICE_PAGES } = await import('../../src/data/servicePages.js');
 const { PAGE_SEO } = await import('../../src/data/pageSeo.js');
 const REDIRECTS = parseRedirectsFile(readFileSync(join(ROOT, 'public/_redirects'), 'utf8'));
-const records = contentToRecords({ ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, PAGE_SEO, REDIRECTS });
+const records = contentToRecords({ ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, SERVICE_PAGES, PAGE_SEO, REDIRECTS });
 await db.query(`select public.cms_seed_import($1::jsonb, true)`, [JSON.stringify(records)]);
 await db.exec(`insert into private.cms_users (clerk_user_id, label, role) values
   ('user_testadmin1', 'Test admin', 'admin'), ('user_testeditor1', 'Test SEO editor', 'seo_editor')`);

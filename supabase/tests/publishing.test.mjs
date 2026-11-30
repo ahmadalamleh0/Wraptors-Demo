@@ -153,8 +153,11 @@ try {
     const statuses = [r1, r2, r3].map((r) => r.body.status).sort();
     assert.deepEqual(statuses, ['queued', 'queued', 'requested'], JSON.stringify([r1.body, r2.body, r3.body]));
     await until(async () => (await state()).builds.length === before + 2 && (await state()).builds.every((b) => b.final), 'two builds', 45000);
-    const reqs = await requests();
-    const mine = reqs.filter((q) => [r1, r2, r3].some((r) => r.body.requestId === q.id)).map((q) => q.status).sort();
+    // "verified" follows the build's success once the live check has run, so
+    // wait for every request to reach a final status before comparing.
+    const mineNow = async () => (await requests()).filter((q) => [r1, r2, r3].some((r) => r.body.requestId === q.id)).map((q) => q.status).sort();
+    await until(async () => (await mineNow()).every((st) => ['verified', 'failed', 'superseded'].includes(st)), 'final statuses', 15000);
+    const mine = await mineNow();
     assert.deepEqual(mine, ['superseded', 'verified', 'verified']);
     const content = await liveContent('articles.generated.js');
     for (const t of ['Concurrent one.', 'Concurrent two.', 'Concurrent three.']) assert.ok(content.includes(t), t);

@@ -17,6 +17,8 @@ import { ARTICLES, CATEGORIES } from '../../src/data/articles.js';
 import { LOCATIONS } from '../../src/data/geoLocations.js';
 import { FOCUS_PAGES, SERVICE_DETAILS } from '../../src/data/serviceSeo.js';
 import { SERVICE_FAQS } from '../../src/data/serviceFaqs.js';
+import { SERVICE_PAGES } from '../../src/data/servicePages.js';
+import { SECTION_TYPES, SERVICE_PAGE_DEFS, validateServicePage } from '../../src/data/servicePageSections.js';
 import { PAGE_SEO } from '../../src/data/pageSeo.js';
 import { contentToRecords, parseRedirectsFile, recordsToContent } from '../../scripts/cms/lib.mjs';
 
@@ -89,7 +91,7 @@ await sys(`insert into private.cms_users (clerk_user_id, label, role, active) va
 
 // Seed the real content through the real import path (cms_seed_import, as the
 // service role), exactly as scripts/cms-seed.mjs does.
-const SEED_CONTENT = { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, PAGE_SEO,
+const SEED_CONTENT = { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, SERVICE_PAGES, PAGE_SEO,
   REDIRECTS: parseRedirectsFile(readFileSync(join(ROOT, 'public/_redirects'), 'utf8')) };
 const SEED_RECORDS = contentToRecords(SEED_CONTENT);
 const dryRun = await rpc1('service', `select public.cms_seed_import($1::jsonb, false)`, [JSON.stringify(SEED_RECORDS)]);
@@ -489,6 +491,106 @@ await test('people: an editor sees roles, not other members\' names; an admin se
   assert.ok(!forEditor.some((a) => /^user_/.test(a.actor)) && !forAdmin.some((a) => /^user_/.test(a.actor)), 'no raw user ids');
 });
 
+console.log('\nService pages');
+const svcSave = (who, r, data) => as(who, `select public.cms_save($1, $2::jsonb, $3)`, [r.id, JSON.stringify(data), r.current_revision_id]);
+const withSection = (data, id, patch) => ({ ...data, sections: data.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+await test('database section rules match the shared model (src/data/servicePageSections.js)', async () => {
+  const types = await sys(`select section_type, addable, fields from private.cms_section_types order by section_type`);
+  assert.deepEqual(types.map((t) => [t.section_type, t.addable, t.fields]).sort(),
+    Object.entries(SECTION_TYPES).map(([k, t]) => [k, Boolean(t.addable), Object.fromEntries(t.fields.map((f) => [f.key, f.kind]))]).sort());
+  const builtins = await sys(`select page_key, section_id, section_type, position, fields, counts from private.cms_builtin_sections order by page_key, position`);
+  const expected = Object.entries(SERVICE_PAGE_DEFS).flatMap(([p, d]) => d.sections.map((s, i) => [p, s.id, s.type, i + 1, s.fields ?? null,
+    { ...(s.alts ? { imageAlts: s.alts.length } : {}), ...(s.counts ?? {}) }]));
+  assert.deepEqual(builtins.map((b) => [b.page_key, b.section_id, b.section_type, b.position, b.fields, b.counts]).sort(),
+    expected.sort());
+});
+await test('all 11 service pages are seeded, published and exported exactly as the site renders them', async () => {
+  const ex = await exported();
+  const pages = ex.records.filter((r) => r.type === 'service_page');
+  assert.equal(pages.length, 11);
+  for (const [k, v] of Object.entries(SERVICE_PAGES)) assert.deepEqual(pages.find((r) => r.key === k).data, v);
+  assert.equal(ex.minCounts.service_page, 11);
+});
+await test('editor edits hero, headings, copy and alt text, reorders sections, adds and removes a text section', async () => {
+  let p = await rec('service_page', 'ceramic');
+  const added = { id: 'c-test01', type: 'content', heading: 'Ceramic Coating Prices in Dubai', blocks: [
+    { kind: 'paragraph', text: 'What affects the price.' }, { kind: 'subheading', text: 'Paint condition' },
+    { kind: 'list', items: ['Correction needed', 'Vehicle size'] },
+    { kind: 'image', image: 'ceramic4', alt: 'Maybach after ceramic coating' },
+    { kind: 'links', links: [{ label: 'Paint protection film', to: '/services/ppf/' }] }] };
+  const sections = [...p.data.sections];
+  [sections[0], sections[1]] = [sections[1], sections[0]];          // reorder
+  sections.splice(3, 0, added);                                       // add
+  const edited = {
+    ...p.data,
+    hero: { ...p.data.hero, headline: 'Ceramic Coating\nIn Dubai.', description: 'Hand-applied at our Al Quoz studio.', imageAlt: 'Ceramic coated car' },
+    sections: sections.map((s) => (s.id === 'intro' ? { ...s, statement: 'Protected.' }
+      : s.id === 'gallery' ? { ...s, imageAlts: ['Lamborghini front', 'Detail', 'Rear'] } : s)),
+  };
+  assert.deepEqual(validateServicePage('ceramic', edited), []);
+  allowed(await svcSave('editor', p, edited));
+  p = await rec('service_page', 'ceramic');
+  assert.equal(p.data.sections[3].id, 'c-test01');
+  allowed(await svcSave('editor', p, { ...p.data, sections: p.data.sections.filter((s) => s.id !== 'c-test01') }));
+});
+await test('editor cannot hide or show sections; an administrator can', async () => {
+  const p = await rec('service_page', 'wraps');
+  denied(await svcSave('editor', p, withSection(p.data, 'commercial', { hidden: true })));
+  allowed(await svcSave('admin', p, withSection(p.data, 'commercial', { hidden: true })));
+  const p2 = await rec('service_page', 'wraps');
+  denied(await svcSave('editor', p2, withSection(p2.data, 'commercial', { hidden: false })));
+  allowed(await svcSave('editor', p2, withSection(p2.data, 'commercial', { imageAlts: ['a', 'b', 'c', 'd', 'e'] })));
+  const p3 = await rec('service_page', 'wraps');
+  allowed(await svcSave('admin', p3, { ...p3.data, sections: p3.data.sections.map(({ hidden, ...s }) => s) }));
+});
+await test('the page structure is protected for every role (CM422)', async () => {
+  const p = await rec('service_page', 'ppf');
+  const bad = [
+    { ...p.data, sections: p.data.sections.filter((s) => s.id !== 'layers') },                    // remove a built-in
+    withSection(p.data, 'layers', { type: 'content' }),                                           // change a built-in's type
+    { ...p.data, sections: [...p.data.sections, { id: 'c-abc123', type: 'cards', eyebrow: 'x', heading: 'x', items: [] }] }, // non-addable type
+    { ...p.data, sections: [...p.data.sections, { id: 'gallery-9', type: 'content', heading: 'x', blocks: [] }] },          // unknown built-in id
+    { ...p.data, sections: [...p.data.sections, p.data.sections[0]] },                            // duplicate id
+    withSection(p.data, 'explainer', { text: 'Not shown by this layout' }),                       // field the layout doesn't use
+    withSection(p.data, 'coverage', { zones: p.data.sections.find((s) => s.id === 'coverage').zones.slice(1) }), // fixed list length
+    withSection(p.data, 'intro', { kicker: 7 }),                                                   // wrong form
+    { ...p.data, hero: { ...p.data.hero, headline: ' ' } },                                       // empty H1
+    { ...p.data, hero: { ...p.data.hero, ctaUrl: 'https://example.com' } },                       // unknown hero field
+    { ...p.data, sections: [...p.data.sections, { id: 'c-abc124', type: 'content', heading: 'x', blocks: [{ kind: 'script', text: 'x' }] }] },
+  ];
+  for (const d of bad) {
+    denied(await svcSave('admin', p, d), 'CM422');
+    assert.ok(validateServicePage('ppf', d).length > 0, `the shared validator should refuse it too: ${JSON.stringify(d).slice(0, 80)}`);
+  }
+});
+await test('service pages cannot be created by editors, archived, deleted or re-addressed', async () => {
+  denied(await as('editor', `select public.cms_create('service_page', $1::jsonb, 'ceramic-two')`, [JSON.stringify(SERVICE_PAGES.ceramic)]));
+  denied(await as('admin', `select public.cms_create('service_page', $1::jsonb, 'ceramic-two')`, [JSON.stringify(SERVICE_PAGES.ceramic)]), 'CM422');
+  const p = await rec('service_page', 'tint');
+  denied(await as('editor', `select public.cms_archive($1, $2)`, [p.id, p.current_revision_id]));
+  // Refused either because other pages link to it (CM423) or by the service page guard (CM422).
+  for (const sql of ['select public.cms_archive($1, $2)', 'select public.cms_delete($1, $2)']) {
+    const r = await as('admin', sql, [p.id, p.current_revision_id]);
+    assert.ok(!r.ok && ['CM422', 'CM423'].includes(r.code), `expected refusal, got ${r.code} ${r.message}`);
+  }
+  await sys(`update public.cms_records set state = 'archived' where id = $1`, [p.id]).then(
+    () => assert.fail('the guard should refuse archiving'), (e) => assert.match(e.message, /can't be archived or deleted/));
+  denied(await as('admin', `select public.cms_change_slug($1, 'tinting', $2)`, [p.id, p.current_revision_id]), 'CM422');
+  assert.equal((await rec('service_page', 'tint')).state, 'published');
+});
+await test('service page drafts stay out of the export until published', async () => {
+  const p = await rec('service_page', 'tint');
+  allowed(await svcSave('editor', p, withSection(p.data, 'ceramic-tint', { heading: 'What Is Nano-Ceramic Tint?' })));
+  assert.equal((await exportedData('service_page', 'tint')).sections.find((s) => s.id === 'ceramic-tint').heading, 'What Is Ceramic Tint?');
+  const p2 = await rec('service_page', 'tint');
+  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [p2.id]);
+  assert.equal((await exportedData('service_page', 'tint')).sections.find((s) => s.id === 'ceramic-tint').heading, 'What Is Nano-Ceramic Tint?');
+});
+await test('a full restore to a snapshot from before the service pages is refused', async () => {
+  // The guard runs on the restore's publication row (kind restore_snapshot).
+  await assert.rejects(sys(`insert into public.cms_publications (kind, manifest, note, created_by)
+    values ('restore_snapshot', '{}'::jsonb, 'test', 'test')`), /before the service pages/);
+});
 console.log('\nAudit trail');
 await test('every change is audited and history cannot be rewritten', async () => {
   const actions = new Set((await sys(`select distinct action from public.cms_audit_log`)).map((r) => r.action));
