@@ -12,11 +12,19 @@ import { Modal, Notice, PageHeader, Spinner, StateBadge } from '../ui';
 import { errorText, formatDate } from '../format';
 import History from './History';
 import PreviewModal from './PreviewModal';
+import ServicePageEditor from './ServicePageEditor';
 
 const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/['’"]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 
+// Service pages have their own editor (the page plus its FAQs, "in Dubai"
+// section and SEO in one screen); every other type uses the record editor.
 export default function Editor({ isNew = false }) {
+  const { type } = useParams();
+  return type === 'service_page' && !isNew ? <ServicePageEditor /> : <RecordEditor isNew={isNew} />;
+}
+
+function RecordEditor({ isNew }) {
   const { type, id } = useParams();
   const navigate = useNavigate();
   const { api, run, isAdmin } = useApp();

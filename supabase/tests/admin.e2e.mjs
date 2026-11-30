@@ -183,6 +183,71 @@ await test('new article: created as a draft', async () => {
   await ed.page.waitForURL(/\/content\/article\/[0-9a-f-]{36}$/);
   await ed.page.getByText('Draft', { exact: true }).first().waitFor();
 });
+const openServicePage = async (page, name) => {
+  await go(page, '/content/service_page');
+  await page.getByRole('link', { name, exact: true }).click();
+  await page.getByRole('heading', { name: 'Page sections' }).waitFor();
+};
+await test('service pages: all 11 listed; the page, its FAQs, "in Dubai" section and SEO open together', async () => {
+  await go(ed.page, '/content/service_page');
+  assert.equal(await ed.page.locator('table tbody tr').count(), 11);
+  await openServicePage(ed.page, 'Window Tint');
+  for (const h of ['Hero', 'Page sections', 'FAQs', '"In Dubai" section', 'Search appearance', 'Heading outline']) {
+    await ed.page.getByRole('heading', { name: h, exact: true }).waitFor();
+  }
+  assert.equal(await ed.page.getByRole('button', { name: /^(Hide|Show)$/ }).count(), 0, 'editors cannot hide sections');
+});
+await test('service page: editor edits the H1, a section heading and alt text, adds and moves a text section, saves a draft', async () => {
+  await openServicePage(ed.page, 'Window Tint');
+  await ed.page.locator('#f-hero-headline').fill('Control The Cabin. Keep It Cool.');
+  await ed.page.locator('.list-item__toggle', { hasText: 'What is ceramic tint' }).click();
+  await ed.page.locator('#f-ceramic-tint-heading').fill('What Is Nano-Ceramic Tint?');
+  await ed.page.locator('.list-item__toggle', { hasText: 'Photo pair with text' }).click();
+  await ed.page.locator('#f-showcase-imageAlts-0').fill('Ceramic tint on a Range Rover, side window');
+  await ed.page.locator('#add-type').selectOption('content');
+  await ed.page.locator('#add-after').selectOption('0'); // after section 1
+  await ed.page.getByRole('button', { name: 'Add section' }).click();
+  const added = ed.page.locator('.section-item.is-open');
+  await added.locator('input').nth(1).fill('Window Tint Law In Dubai');
+  await added.getByRole('textbox', { name: 'Paragraph 1' }).fill('Check the current RTA limits before choosing a shade.');
+  await added.getByRole('button', { name: '+ Links' }).click();
+  await added.getByPlaceholder('Link text').fill('Ceramic coating');
+  await added.getByPlaceholder('/services/ppf/ or https://…').fill('/services/nonexistent/');
+  await ed.page.getByText(/links to \/services\/nonexistent\/, which is not a page on the site/).waitFor();
+  await ed.page.getByRole('button', { name: 'Save draft' }).click();
+  await ed.page.getByText('Nothing was saved.').waitFor();
+  await added.getByPlaceholder('/services/ppf/ or https://…').fill('/services/ceramic/');
+  await ed.page.getByRole('button', { name: 'Move Text section down' }).click();
+  await ed.page.getByText('No problems found.').waitFor();
+  const outline = await ed.page.locator('.outline').innerText();
+  assert.match(outline, /Window Tint Law In Dubai/);
+  await ed.page.getByRole('button', { name: 'Save draft' }).click();
+  await ed.page.getByText('Saved as a draft').waitFor();
+  const order = await ed.page.locator('.section-item__label').allInnerTexts();
+  assert.deepEqual(order.slice(0, 3), ['Statement under the hero', 'Tint comparison', 'Text section']);
+  await ed.page.getByText('Unpublished changes').first().waitFor();
+});
+await test('service page preview: the real page with the draft H1, heading, alt text and added section', async () => {
+  await openServicePage(ed.page, 'Window Tint');
+  await ed.page.getByRole('button', { name: 'Preview' }).click();
+  const frame = ed.page.frameLocator('iframe.preview-frame');
+  await frame.getByRole('heading', { name: 'Window Tint Law In Dubai' }).waitFor();
+  assert.match(await frame.locator('h1').innerText(), /KEEP IT COOL/i);
+  await frame.getByRole('heading', { name: 'What Is Nano-Ceramic Tint?' }).waitFor();
+  assert.equal(await frame.getByAltText('Ceramic tint on a Range Rover, side window').count(), 1);
+  const h2 = (await frame.locator('h2').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').toUpperCase());
+  assert.ok(h2.indexOf('SEE THE DIFFERENCE.') < h2.indexOf('WINDOW TINT LAW IN DUBAI'), 'added section after the comparison');
+  await ed.page.keyboard.press('Escape');
+});
+await test('service page: PPF coverage zones can be edited but not added, removed or reordered', async () => {
+  await openServicePage(ed.page, 'Paint Protection Film');
+  await ed.page.locator('.list-item__toggle', { hasText: 'Coverage explorer' }).click();
+  const body = ed.page.locator('.section-item.is-open');
+  await body.getByText(/can be edited but not added, removed or reordered/).waitFor();
+  assert.equal(await body.getByRole('button', { name: '+ Add zone' }).count(), 0);
+  assert.equal(await body.getByRole('button', { name: 'Remove' }).count(), 0);
+  assert.equal(await ed.page.getByRole('button', { name: /^Remove / }).count(), 0, 'built-in sections cannot be removed');
+});
 await test('publish: pending changes listed, build runs, status reaches "Published and live"', async () => {
   await go(ed.page, '/publish');
   await ed.page.getByRole('heading', { name: /Unpublished changes/ }).waitFor();
@@ -243,6 +308,24 @@ await test('publish page: the admin can open a site restore with its comparison'
   await ad.page.getByRole('button', { name: 'Restore…' }).first().click();
   await ad.page.getByText(/Compared with what is live now/).waitFor();
   await ad.page.keyboard.press('Escape');
+});
+await test('service page: an administrator can hide a built-in section and show it again', async () => {
+  await go(ad.page, '/content/service_page');
+  await ad.page.getByRole('link', { name: 'Car Wrapping', exact: true }).click();
+  await ad.page.getByRole('heading', { name: 'Page sections' }).waitFor();
+  const row = ad.page.locator('.section-item', { hasText: 'G-Wagon photo pair' });
+  await row.getByRole('button', { name: 'Hide' }).click();
+  await row.getByText('Hidden', { exact: true }).waitFor();
+  await ad.page.getByRole('button', { name: 'Save draft' }).click();
+  await ad.page.getByText('Saved as a draft').waitFor();
+  await ad.page.getByRole('button', { name: 'Preview' }).click();
+  const frame = ad.page.frameLocator('iframe.preview-frame');
+  await frame.locator('h1').waitFor();
+  assert.equal(await frame.getByText('Built Different.').count(), 0, 'hidden section not rendered');
+  await ad.page.keyboard.press('Escape');
+  await row.getByRole('button', { name: 'Show' }).click();
+  await ad.page.getByRole('button', { name: 'Save draft' }).click();
+  await ad.page.getByText('Saved as a draft').waitFor();
 });
 await ad.close();
 

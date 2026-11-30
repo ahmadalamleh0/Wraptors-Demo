@@ -50,7 +50,7 @@ The exact Netlify settings (scopes and deploy contexts) are in
      (Pro): a paused database makes publishing builds fail.
    - Staging can be on the Free plan if you accept resuming it from the
      dashboard after a week without use.
-2. **Run the migrations.** Open the SQL editor and run **all seven** files
+2. **Run the migrations.** Open the SQL editor and run **all eight** files
    in `supabase/migrations/`, one at a time, **in this order**:
    1. `20261128120000_cms_access.sql`
    2. `20261128120100_cms_content.sql`
@@ -59,6 +59,11 @@ The exact Netlify settings (scopes and deploy contexts) are in
    5. `20261128120400_cms_seed_export.sql`
    6. `20261128120500_cms_admin_reads.sql`
    7. `20261129090000_cms_publishing.sql`
+   8. `20261130090000_cms_service_pages.sql` (the service page editor)
+
+   A project that already has the first seven (staging, seeded on
+   2026-11-29) only needs number 8, followed by the seed again (section 6):
+   it adds just the 11 service pages and changes nothing else.
 
    If one fails, stop and don't run the rest.
 3. **Check Storage.** There should be a public bucket `cms-media` with a
@@ -150,6 +155,12 @@ node scripts/cms-seed.mjs --target staging          # dry run: validates and rep
 node scripts/cms-seed.mjs --target staging --yes    # imports, as publication 1
 node scripts/cms-seed.mjs --target staging          # again: should report "0 to import"
 ```
+
+After migration 8 on an already-seeded project, run the same three
+commands: the dry run should report "11 to import" (the service pages);
+any record edited in the CMS since the first seed is listed as a conflict
+and left untouched. `--yes` adds the service pages as one new publication.
+Existing records, including edits made in the CMS, are never overwritten.
 
 ## 7. More users (the SEO specialist)
 

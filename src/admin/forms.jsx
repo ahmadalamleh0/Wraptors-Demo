@@ -230,9 +230,106 @@ export function Field({ field, value, onChange, ctx, disabled, canRemove = true,
     }
     case 'list':
       return <ListField field={field} value={value} onChange={onChange} ctx={ctx} disabled={disabled} canRemove={canRemove} idPrefix={idPrefix} locked={locked} />;
+    case 'alts': {
+      // One alt text per photo; the photos themselves are fixed in the page
+      // design, so the list can't grow, shrink or be reordered.
+      const items = value ?? [];
+      const labels = field.altLabels ?? items.map((_, i) => `Photo ${i + 1}`);
+      return wrap(
+        <div className="stack-sm">
+          {labels.map((l, i) => (
+            <div className="alt-row" key={i}>
+              <label className="alt-row__label" htmlFor={`${id}-${i}`}>{l}</label>
+              <input id={`${id}-${i}`} className="input" value={items[i] ?? ''} disabled={disabled} placeholder="Decorative (no alt text)"
+                onChange={(e) => onChange(labels.map((_, j) => (j === i ? e.target.value : items[j] ?? '')))} />
+            </div>
+          ))}
+        </div>,
+      );
+    }
+    case 'blocks':
+      return wrap(<BlocksField id={id} value={value} onChange={onChange} ctx={ctx} disabled={disabled} />);
     default:
       return null;
   }
+}
+
+// ── Text-section content: paragraphs, sub-headings, bullet lists, images, links
+const BLOCK_LABEL = { paragraph: 'Paragraph', subheading: 'Sub-heading (H3)', list: 'Bullet list', image: 'Image', links: 'Links' };
+const NEW_BLOCK = {
+  paragraph: () => ({ kind: 'paragraph', text: '' }),
+  subheading: () => ({ kind: 'subheading', text: '' }),
+  list: () => ({ kind: 'list', items: [''] }),
+  image: () => ({ kind: 'image', image: '', alt: '' }),
+  links: () => ({ kind: 'links', links: [{ label: '', to: '' }] }),
+};
+// A decorative image has no alt text; switching back restores an alt field.
+function withDecorative(block, on) {
+  const next = { ...block };
+  if (on) { next.decorative = true; delete next.alt; } else { delete next.decorative; next.alt = block.alt ?? ''; }
+  return next;
+}
+
+function BlocksField({ id, value, onChange, ctx, disabled }) {
+  const blocks = value ?? [];
+  const set = (i, b) => onChange(blocks.map((x, j) => (j === i ? b : x)));
+  return (
+    <div className="blocks">
+      {blocks.map((b, i) => (
+        <div className="block" key={i}>
+          <div className="block__head">
+            <span className="block__kind">{BLOCK_LABEL[b.kind] ?? b.kind}</span>
+            <ListControls i={i} n={blocks.length} disabled={disabled} canRemove
+              onMove={(a, d) => onChange(move(blocks, a, d))}
+              onRemove={(a) => { if (window.confirm(`Remove this ${(BLOCK_LABEL[b.kind] ?? 'block').toLowerCase()}?`)) onChange(blocks.filter((_, j) => j !== a)); }} />
+          </div>
+          {b.kind === 'paragraph' && (
+            <textarea className="input" rows={4} aria-label={`Paragraph ${i + 1}`} value={b.text ?? ''} disabled={disabled}
+              onChange={(e) => set(i, { ...b, text: e.target.value })} />
+          )}
+          {b.kind === 'subheading' && (
+            <input className="input" aria-label={`Sub-heading ${i + 1}`} value={b.text ?? ''} disabled={disabled}
+              onChange={(e) => set(i, { ...b, text: e.target.value })} />
+          )}
+          {b.kind === 'list' && (
+            <Field field={{ key: `b${i}`, label: 'Bullets', kind: 'tags' }} value={b.items} ctx={ctx} disabled={disabled} idPrefix={`${id}-`}
+              onChange={(items) => set(i, { ...b, items })} />
+          )}
+          {b.kind === 'image' && (
+            <>
+              <ImageField field={{ key: 'image' }} value={b.image} ctx={ctx} disabled={disabled}
+                onChange={(image) => set(i, { ...b, image, ...(!b.alt && ctx.libraryAlt?.(image) ? { alt: ctx.libraryAlt(image) } : {}) })} />
+              {!b.decorative && (
+                <div className="field top-gap">
+                  <label className="field-label" htmlFor={`${id}-alt-${i}`}>Alt text</label>
+                  <input id={`${id}-alt-${i}`} className="input" value={b.alt ?? ''} disabled={disabled}
+                    onChange={(e) => set(i, { ...b, alt: e.target.value })} />
+                  <p className="field-hint">Describe the photo for people who cannot see it.</p>
+                </div>
+              )}
+              <label className="check">
+                <input type="checkbox" checked={Boolean(b.decorative)} disabled={disabled}
+                  onChange={(e) => set(i, withDecorative(b, e.target.checked))} />
+                <span>Decorative image (no alt text)</span>
+              </label>
+            </>
+          )}
+          {b.kind === 'links' && (
+            <Field field={{ key: `b${i}`, label: 'Links', kind: 'links' }} value={b.links} ctx={ctx} disabled={disabled} idPrefix={`${id}-`}
+              onChange={(links) => set(i, { ...b, links })} />
+          )}
+        </div>
+      ))}
+      {!disabled && (
+        <div className="row wrap block-add">
+          <span className="muted small">Add:</span>
+          {Object.keys(NEW_BLOCK).map((k) => (
+            <button type="button" key={k} className="btn btn-sm btn-ghost" onClick={() => onChange([...blocks, NEW_BLOCK[k]()])}>+ {BLOCK_LABEL[k]}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ListField({ field, value, onChange, ctx, disabled, canRemove, idPrefix, locked }) {
@@ -252,7 +349,8 @@ function ListField({ field, value, onChange, ctx, disabled, canRemove, idPrefix,
                 <button type="button" className="list-item__toggle" aria-expanded={isOpen} onClick={() => setOpenIndex(isOpen ? null : i)}>
                   <span className="list-item__index">{i + 1}</span><span className="list-item__summary">{summary}</span>
                 </button>
-                <ListControls i={i} n={items.length} disabled={disabled} canRemove={canRemove}
+                {/* Fixed lists are matched to photos or icons by position. */}
+                <ListControls i={i} n={items.length} disabled={disabled || field.fixed} canRemove={canRemove}
                   onMove={(a, d) => { onChange(move(items, a, d)); setOpenIndex(null); }}
                   onRemove={(a) => { if (window.confirm(`Remove ${field.itemLabel.toLowerCase()} ${a + 1}?`)) onChange(items.filter((_, j) => j !== a)); }} />
               </div>
@@ -268,7 +366,8 @@ function ListField({ field, value, onChange, ctx, disabled, canRemove, idPrefix,
           );
         })}
       </div>
-      {!disabled && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { onChange([...items, empty()]); setOpenIndex(items.length); }}>+ Add {field.itemLabel.toLowerCase()}</button>}
+      {!disabled && !field.fixed && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { onChange([...items, empty()]); setOpenIndex(items.length); }}>+ Add {field.itemLabel.toLowerCase()}</button>}
+      {field.fixed && <p className="field-hint">Each entry belongs to a photo or icon in the page design, so entries can be edited but not added, removed or reordered.</p>}
     </div>
   );
 }

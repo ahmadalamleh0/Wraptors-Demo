@@ -1,5 +1,7 @@
 // The content types the admin manages, in navigation order.
 export const TYPES = {
+  service_page: { label: 'Service pages', singular: 'service page', nav: 'Service pages', canCreate: 'none', previewable: true,
+    description: 'The 11 service pages at /services/…: hero, every section, headings, copy and image alt text, with each page’s FAQs, "in Dubai" section and SEO in one place.' },
   article: { label: 'Articles', singular: 'article', nav: 'Articles', canCreate: 'editor', previewable: true,
     description: 'Learn articles at /learn/…' },
   article_category: { label: 'Article categories', singular: 'category', nav: 'Categories', canCreate: 'admin', previewable: true,
@@ -28,4 +30,4 @@ export const FIXED_ROUTES = ['/', '/about/', '/book/', '/franchise/', '/learn/',
   '/services/custom-builds/', '/services/detailing/', '/services/custom-interiors/', '/services/stripes-decals/',
   '/services/caliper-painting/', '/services/wheel-painting/'];
 
-export const ROUTE_PREFIX = { article: '/learn/', article_category: '/learn/category/', location: '/areas/', focus_page: '/services/' };
+export const ROUTE_PREFIX = { service_page: '/services/', article: '/learn/', article_category: '/learn/category/', location: '/areas/', focus_page: '/services/' };

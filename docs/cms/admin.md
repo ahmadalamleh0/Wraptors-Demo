@@ -40,6 +40,8 @@ Without them the admin shows "The CMS is not configured".
 | | Administrator | SEO editor |
 |---|---|---|
 | Dashboard, activity, all content lists | ✓ | ✓ (other members shown as their role) |
+| Service pages (all 11): hero, every section's headings, copy and photo alt text; add, move and remove text sections, statements and process steps; preview (see service-pages.md) | ✓ | ✓ |
+| Service pages: hide or show a built-in section | ✓ | ✗ |
 | Articles: create, edit, change URL, archive, preview | ✓ | ✓ |
 | Locations, focus pages, service sections | everything | content and SEO; slugs, studio flag, homepage order, parent page, hero media, project galleries are locked |
 | Service FAQs | add, edit, remove, reorder | add, edit, reorder |
