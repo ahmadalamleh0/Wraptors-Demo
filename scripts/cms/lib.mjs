@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as espree from 'espree';
+import { SERVICE_PAGE_KEYS, validateServicePage } from '../../src/data/servicePageSections.js';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const GENERATED_DIR = join(ROOT, 'src', 'data', 'generated');
@@ -105,6 +106,7 @@ export function recordsToContent(records, previous = {}) {
     FOCUS_PAGES: list('focus_page', prevFocus),
     SERVICE_DETAILS: map('service_details', 'SERVICE_DETAILS'),
     SERVICE_FAQS: map('service_faqs', 'SERVICE_FAQS'),
+    SERVICE_PAGES: map('service_page', 'SERVICE_PAGES'),
     PAGE_SEO: map('page_seo', 'PAGE_SEO'),
     REDIRECTS: byType(records, 'redirect').filter((r) => r.data.active)
       .map((r) => reorder(r.data, 'redirect', prevRedirects.get(r.data.from))),
@@ -121,6 +123,7 @@ export function contentToRecords(c) {
   c.FOCUS_PAGES.forEach((d, i) => push('focus_page', d.slug, d, i));
   Object.entries(c.SERVICE_DETAILS).forEach(([k, d], i) => push('service_details', k, d, i));
   Object.entries(c.SERVICE_FAQS).forEach(([k, d], i) => push('service_faqs', k, d, i));
+  Object.entries(c.SERVICE_PAGES).forEach(([k, d], i) => push('service_page', k, d, i));
   Object.entries(c.PAGE_SEO).forEach(([k, d], i) => push('page_seo', k, d, i));
   c.REDIRECTS.forEach((d, i) => push('redirect', normPath(d.from), d, i));
   return out;
@@ -149,6 +152,7 @@ export function generatedFiles(content, meta, mediaImports = []) {
     'focusPages.generated.js': js({ FOCUS_PAGES: content.FOCUS_PAGES }),
     'serviceDetails.generated.js': js({ SERVICE_DETAILS: content.SERVICE_DETAILS }),
     'serviceFaqs.generated.js': js({ SERVICE_FAQS: content.SERVICE_FAQS }),
+    'servicePages.generated.js': js({ SERVICE_PAGES: content.SERVICE_PAGES }),
     'pageSeo.generated.js': js({ PAGE_SEO: content.PAGE_SEO }),
     'redirects.generated.js': js({ REDIRECTS: content.REDIRECTS }),
     'cmsImages.generated.js': `${HEADER}${imageLines}${imageLines ? '\n\n' : ''}${imageMap}`,
@@ -291,6 +295,9 @@ export function validateContent(c, { imageKeys, minCounts = {} }) {
     links(d.links, `${w} links`);
   }
   for (const [k, list] of Object.entries(c.SERVICE_FAQS)) faqs(list, `service FAQs ${k}`);
+  // Service pages: every page present, each valid against the shared section model.
+  for (const k of SERVICE_PAGE_KEYS) if (!c.SERVICE_PAGES[k]) err(`service page ${k}`, 'is missing');
+  for (const [k, d] of Object.entries(c.SERVICE_PAGES)) validateServicePage(k, d, { routes, imageKeys }).forEach((e) => errors.push(e));
   for (const r of PAGE_SEO_ROUTES) {
     const s = c.PAGE_SEO[r];
     if (!s || !nonEmpty(s.title) || !nonEmpty(s.description)) err(`page SEO ${r}`, 'needs a title and a description');
@@ -311,7 +318,8 @@ export function validateContent(c, { imageKeys, minCounts = {} }) {
   const counts = {
     article: c.ARTICLES.length, article_category: c.CATEGORIES.length, location: c.LOCATIONS.length,
     focus_page: c.FOCUS_PAGES.length, service_details: Object.keys(c.SERVICE_DETAILS).length,
-    service_faqs: Object.keys(c.SERVICE_FAQS).length, page_seo: Object.keys(c.PAGE_SEO).length,
+    service_faqs: Object.keys(c.SERVICE_FAQS).length, service_page: Object.keys(c.SERVICE_PAGES).length,
+    page_seo: Object.keys(c.PAGE_SEO).length,
     redirect_legacy: c.REDIRECTS.filter((r) => r.source === 'legacy').length,
   };
   for (const [type, min] of Object.entries(minCounts)) {

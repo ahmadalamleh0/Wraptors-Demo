@@ -27,6 +27,7 @@ const { ARTICLES, CATEGORIES } = await import('../src/data/articles.js');
 const { LOCATIONS } = await import('../src/data/geoLocations.js');
 const { FOCUS_PAGES, SERVICE_DETAILS } = await import('../src/data/serviceSeo.js');
 const { SERVICE_FAQS } = await import('../src/data/serviceFaqs.js');
+const { SERVICE_PAGES } = await import('../src/data/servicePages.js');
 const { PAGE_SEO } = await import('../src/data/pageSeo.js');
 // The 15 legacy rules exactly as public/_redirects has them (D5).
 const REDIRECTS = parseRedirectsFile(readFileSync(join(ROOT, 'public', '_redirects'), 'utf8'));
@@ -36,7 +37,7 @@ if (JSON.stringify(REDIRECTS) !== JSON.stringify(SNAPSHOT_REDIRECTS)) {
   process.exit(1);
 }
 
-const content = { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, PAGE_SEO, REDIRECTS };
+const content = { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, SERVICE_PAGES, PAGE_SEO, REDIRECTS };
 const { errors, counts } = validateContent(content, { imageKeys: new Set(bundledImageKeys()) });
 if (errors.length) {
   console.error(`The current content fails validation (${errors.length}):`);

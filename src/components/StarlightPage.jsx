@@ -2,10 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import ServiceHero from './ServiceHero';
-import ServiceIntroSection from './ServiceIntroSection';
-import QuoteSection from './QuoteSection';
-import ServiceFaqSection from './ServiceFaqSection';
-import ServiceDetails from './ServiceDetails';
+import { Lines, SharedSection } from './ServiceSections';
+import { visibleSections } from '../lib/servicePageContent';
 import StarfieldBg from './StarfieldBg';
 import styles from './StarlightPage.module.css';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
@@ -20,6 +18,7 @@ import gallery3    from '../../Starlight(6).jpeg';
 import gallery4    from '../../Starlight(7).jpeg';
 import editorialImg from '../../photoshotstar.jpeg';
 import { PAGE_SEO } from '../data/pageSeo';
+import { SERVICE_PAGES } from '../data/servicePages';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -59,12 +58,9 @@ const TWINKLE = {
 
 const DEFAULT = { count: 1500, color: 'Pure White', shooting: true };
 
-const GALLERY = [
-  { img: gallery1, label: 'Bespoke Night Sky' },
-  { img: gallery2, label: 'Luxury Interior Glow' },
-  { img: gallery3, label: 'Shooting Star Detail' },
-  { img: gallery4, label: 'Executive Finish' },
-];
+// Installation photos, in order; their captions (also the alt text) are
+// edited in the CMS.
+const GALLERY = [gallery1, gallery2, gallery3, gallery4];
 
 // ── Mask sampling ─────────────────────────────────────────────────────────────
 // The mask image (Gemini_Generated_Image_immxudimmxudimmx.png) is square and maps
@@ -332,7 +328,7 @@ function StarCanvas({ count, color, twinkle, shooting }) {
 
 // ── BeforeAfter component ────────────────────────────────────────────────────
 
-function BeforeAfter() {
+function BeforeAfter({ beforeAlt, afterAlt }) {
   const [pos, setPos] = useState(50);
   const [containerWidth, setContainerWidth] = useState(0);
   const containerRef = useRef(null);
@@ -364,13 +360,13 @@ function BeforeAfter() {
     >
       {/* After — full width behind */}
       <div className={styles.baAfter}>
-        <img src={afterImg} alt="With Starlight Headliner" draggable={false} />
+        <img src={afterImg} alt={afterAlt} draggable={false} />
         <span className={styles.baLabel}>AFTER</span>
       </div>
 
       {/* Before — clipped left portion */}
       <div className={styles.baBefore} style={{ width: `${pos}%` }}>
-        <img src={beforeImg} alt="Standard Interior" draggable={false} style={{ width: containerWidth || '100vw' }} />
+        <img src={beforeImg} alt={beforeAlt} draggable={false} style={{ width: containerWidth || '100vw' }} />
         <span className={styles.baLabel}>BEFORE</span>
       </div>
 
@@ -390,16 +386,15 @@ function BeforeAfter() {
 
 // ── Main Page ────────────────────────────────────────────────────────────────
 
-export default function StarlightPage() {
-  const [count,    setCount]    = useState(DEFAULT.count);
-  const [color,    setColor]    = useState(DEFAULT.color);
-  const previewRef = useRef(null);
+const PAGE_KEY = 'starlight';
 
+export default function StarlightPage() {
   useDocumentMeta(
     PAGE_SEO['/services/starlight/'].title,
     PAGE_SEO['/services/starlight/'].description,
     `${SITE_URL}/services/starlight/`
   );
+  const page = SERVICE_PAGES[PAGE_KEY];
 
   return (
     <>
@@ -407,149 +402,171 @@ export default function StarlightPage() {
 
       {/* ── HERO — shared ServiceHero, same family as every service page ── */}
       <ServiceHero
-        eyebrow="Wraptors Dubai · Starlight"
-        headline="Night, Built In."
-        supportingLine="Starlight Headliners · Custom Patterns · Cabin Detailing"
+        eyebrow={page.hero.eyebrow}
+        headline={page.hero.headline}
+        supportingLine={page.hero.supportingLine}
+        description={page.hero.description}
         media={<StarfieldBg />}
       />
 
-      {/* ── INTERACTIVE PREVIEW ──────────────────────────────────────── */}
-      <section className={styles.previewSection} ref={previewRef}>
-        <div className={styles.container}>
-          <div className={styles.sectionHead}>
-            <span className={styles.eyebrow}>Interactive Preview</span>
-            <h2 className={styles.sectionTitle}>Design Your Night Sky</h2>
-            <p className={styles.sectionSub}>Every option updates the simulation in real time.</p>
-          </div>
-
-          <div className={styles.previewGrid}>
-            {/* Canvas */}
-            <div className={styles.canvasWrap}>
-              {/* 1. Base — real img so it can never be silently invisible */}
-              <img
-                src={interiorImg}
-                alt=""
-                className={styles.interiorImg}
-                draggable={false}
-              />
-              {/* 2. 12% dark overlay for star readability — CSS div, not canvas */}
-              <div className={styles.starOverlay} />
-              {/* 3. Canvas — transparent, draws stars only */}
-              <StarCanvas count={count} color={color} twinkle="Balanced" shooting={true} />
-              {/* 4. Label */}
-              <div className={styles.canvasLabel}>LIVE PREVIEW</div>
-            </div>
-
-            {/* Controls */}
-            <div className={styles.controls}>
-
-              {/* Star Count */}
-              <div className={styles.controlGroup}>
-                <span className={styles.controlLabel}>Star Count</span>
-                <div className={styles.optRow}>
-                  {STAR_COUNTS.map(n => (
-                    <button
-                      key={n}
-                      className={`${styles.optBtn} ${count === n ? styles.optActive : ''}`}
-                      onClick={() => setCount(n)}
-                    >
-                      {n.toLocaleString()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Star Color */}
-              <div className={styles.controlGroup}>
-                <span className={styles.controlLabel}>Star Color</span>
-                <div className={styles.colorRow}>
-                  {Object.keys(COLORS).map(name => (
-                    <button
-                      key={name}
-                      title={name}
-                      className={`${styles.colorBtn} ${color === name ? styles.colorActive : ''}`}
-                      style={{ '--swatch': COLOR_HEX[name] }}
-                      onClick={() => setColor(name)}
-                    >
-                      <span className={styles.swatch} />
-                      <span className={styles.swatchName}>{name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-
-
-
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Your Cabin / Reimagined — reusable premium intro block ── */}
-      <ServiceIntroSection
-        kicker="Your Cabin"
-        statement="Reimagined."
-        description="Our starlight installations transform the headliner into part of the interior design. Layout, density and visual direction are planned around the cabin so the finished installation feels integrated into the vehicle rather than added afterward."
-      />
-
-      {/* ── BEFORE / AFTER ───────────────────────────────────────────── */}
-      <section className={styles.baSection}>
-        <div className={styles.container}>
-          <div className={styles.sectionHead}>
-            <span className={styles.eyebrow}>The Transformation</span>
-            <h2 className={styles.sectionTitle}>Drag to Compare</h2>
-          </div>
-          <BeforeAfter />
-        </div>
-      </section>
-
-      {/* ── REAL INSTALLATIONS GALLERY ───────────────────────────── */}
-      <section className={styles.gallerySection}>
-        <div className={styles.container}>
-          <div className={styles.sectionHead}>
-            <span className={styles.eyebrow}>Real Installations</span>
-            <h2 className={styles.sectionTitle}>A Closer Look</h2>
-            <p className={styles.sectionSub}>A closer look at completed starlight interiors.</p>
-          </div>
-
-          <div className={styles.galleryGrid}>
-            {GALLERY.map(({ img, label }) => (
-              <div key={label} className={styles.galleryCard}>
-                <img src={img} alt={label} className={styles.galleryImg} draggable={false} />
-                <div className={styles.galleryOverlay} />
-                <span className={styles.galleryLabel}>{label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── EDITORIAL STATEMENT ──────────────────────────────────────── */}
-      <section className={styles.editorialSection}>
-        <img
-          src={editorialImg}
-          alt="Starlight Headliner Photoshoot"
-          className={styles.editorialImg}
-          draggable={false}
-        />
-        <div className={styles.editorialContent}>
-          <h2 className={styles.editorialTitle}>Crafted</h2>
-        </div>
-      </section>
-
-      <ServiceDetails service="starlight" />
-
-      <QuoteSection
-        id="cta"
-        initialService="starlight"
-        subtitle="Ready to take the next step?"
-        compact
-      />
-
-      <ServiceFaqSection service="starlight" />
+      {/* Sections in the order set in the CMS (src/data/servicePages.js). */}
+      {visibleSections(page).map((s) => {
+        const Built = BUILT_IN[s.id];
+        return Built
+          ? <Built key={s.id} section={s} />
+          : <SharedSection key={s.id} section={s} serviceId={PAGE_KEY} />;
+      })}
 
       <Footer solid />
     </>
   );
 }
+
+// ── INTERACTIVE PREVIEW ──────────────────────────────────────────────────────
+function Preview({ section: s }) {
+  const [count,    setCount]    = useState(DEFAULT.count);
+  const [color,    setColor]    = useState(DEFAULT.color);
+  const previewRef = useRef(null);
+
+  return (
+    <section className={styles.previewSection} ref={previewRef}>
+      <div className={styles.container}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>{s.eyebrow}</span>
+          <h2 className={styles.sectionTitle}>{s.heading}</h2>
+          {s.text && <p className={styles.sectionSub}>{s.text}</p>}
+        </div>
+
+        <div className={styles.previewGrid}>
+          {/* Canvas */}
+          <div className={styles.canvasWrap}>
+            {/* 1. Base — real img so it can never be silently invisible */}
+            <img
+              src={interiorImg}
+              alt=""
+              className={styles.interiorImg}
+              draggable={false}
+            />
+            {/* 2. 12% dark overlay for star readability — CSS div, not canvas */}
+            <div className={styles.starOverlay} />
+            {/* 3. Canvas — transparent, draws stars only */}
+            <StarCanvas count={count} color={color} twinkle="Balanced" shooting={true} />
+            {/* 4. Label */}
+            <div className={styles.canvasLabel}>LIVE PREVIEW</div>
+          </div>
+
+          {/* Controls */}
+          <div className={styles.controls}>
+
+            {/* Star Count */}
+            <div className={styles.controlGroup}>
+              <span className={styles.controlLabel}>Star Count</span>
+              <div className={styles.optRow}>
+                {STAR_COUNTS.map(n => (
+                  <button
+                    key={n}
+                    className={`${styles.optBtn} ${count === n ? styles.optActive : ''}`}
+                    onClick={() => setCount(n)}
+                  >
+                    {n.toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Star Color */}
+            <div className={styles.controlGroup}>
+              <span className={styles.controlLabel}>Star Color</span>
+              <div className={styles.colorRow}>
+                {Object.keys(COLORS).map(name => (
+                  <button
+                    key={name}
+                    title={name}
+                    className={`${styles.colorBtn} ${color === name ? styles.colorActive : ''}`}
+                    style={{ '--swatch': COLOR_HEX[name] }}
+                    onClick={() => setColor(name)}
+                  >
+                    <span className={styles.swatch} />
+                    <span className={styles.swatchName}>{name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── BEFORE / AFTER ───────────────────────────────────────────────────────────
+function Transformation({ section: s }) {
+  return (
+    <section className={styles.baSection}>
+      <div className={styles.container}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>{s.eyebrow}</span>
+          <h2 className={styles.sectionTitle}>{s.heading}</h2>
+        </div>
+        <BeforeAfter beforeAlt={s.imageAlts?.[0] ?? ''} afterAlt={s.imageAlts?.[1] ?? ''} />
+      </div>
+    </section>
+  );
+}
+
+// ── REAL INSTALLATIONS GALLERY ───────────────────────────────────────────────
+function Installations({ section: s }) {
+  return (
+    <section className={styles.gallerySection}>
+      <div className={styles.container}>
+        <div className={styles.sectionHead}>
+          {s.eyebrow && <span className={styles.eyebrow}>{s.eyebrow}</span>}
+          <h2 className={styles.sectionTitle}>{s.heading}</h2>
+          {s.text && <p className={styles.sectionSub}>{s.text}</p>}
+        </div>
+
+        <div className={styles.galleryGrid}>
+          {GALLERY.map((img, i) => {
+            const label = s.items?.[i]?.label ?? '';
+            return (
+              <div key={i} className={styles.galleryCard}>
+                <img src={img} alt={label} className={styles.galleryImg} draggable={false} />
+                <div className={styles.galleryOverlay} />
+                <span className={styles.galleryLabel}>{label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── EDITORIAL STATEMENT ──────────────────────────────────────────────────────
+function Editorial({ section: s }) {
+  return (
+    <section className={styles.editorialSection}>
+      <img
+        src={editorialImg}
+        alt={s.imageAlt ?? ''}
+        className={styles.editorialImg}
+        draggable={false}
+      />
+      {s.text && (
+        <div className={styles.editorialContent}>
+          <h2 className={styles.editorialTitle}><Lines text={s.text} /></h2>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Built-in sections of this page, by section id. Everything else (statements,
+// process, text sections, shared parts) renders through SharedSection.
+const BUILT_IN = {
+  preview: Preview,
+  'before-after': Transformation,
+  gallery: Installations,
+  editorial: Editorial,
+};

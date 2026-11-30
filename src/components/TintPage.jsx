@@ -1,17 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import ServiceHero from './ServiceHero';
-import ServiceIntroSection from './ServiceIntroSection';
 import TintCompareSection from './TintCompareSection';
-import RelatedInsights from './RelatedInsights';
-import AftercareSection from './AftercareSection';
-import ServiceFaqSection from './ServiceFaqSection';
-import ServiceDetails from './ServiceDetails';
-import QuoteSection from './QuoteSection';
+import { Lines, SharedSection } from './ServiceSections';
+import { visibleSections } from '../lib/servicePageContent';
 import styles from './TintPage.module.css';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useReveal } from '../lib/useReveal';
 import { SITE_URL } from '../lib/siteConfig';
+import { SERVICE_PAGES } from '../data/servicePages';
 
 import heroTint from '../../Wraptors Media/632236695_18389471176146462_2559334672996249216_n.jpg';
 
@@ -26,38 +23,15 @@ import carPairFront from '../../Wraptors Media/636983396_18390307630146462_11424
 import carPairRear  from '../../Wraptors Media/637197397_18390307717146462_680395002076213247_n.jpg';
 import { PAGE_SEO } from '../data/pageSeo';
 
+const PAGE_KEY = 'tint';
+
 export default function TintPage() {
   useDocumentMeta(
     PAGE_SEO['/services/tint/'].title,
     PAGE_SEO['/services/tint/'].description,
     `${SITE_URL}/services/tint/`
   );
-
-  const showcaseRef = useRef(null);
-  const [showcaseVisible, setShowcaseVisible] = useState(false);
-  useEffect(() => {
-    const el = showcaseRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) { setShowcaseVisible(true); io.disconnect(); } },
-      { threshold: 0.15 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const carPairRef = useRef(null);
-  const [carPairVisible, setCarPairVisible] = useState(false);
-  useEffect(() => {
-    const el = carPairRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) { setCarPairVisible(true); io.disconnect(); } },
-      { threshold: 0.15 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const page = SERVICE_PAGES[PAGE_KEY];
 
   return (
     <>
@@ -65,74 +39,81 @@ export default function TintPage() {
 
       {/* ── Hero — shared ServiceHero, same family as every service page ── */}
       <ServiceHero
-        eyebrow="Wraptors Dubai · Window Tint"
-        headline="Control The Cabin."
-        supportingLine="Ceramic Tint · Heat Rejection · Privacy"
-        media={<img src={heroTint} alt="" loading="eager" fetchPriority="high" draggable={false} />}
+        eyebrow={page.hero.eyebrow}
+        headline={page.hero.headline}
+        supportingLine={page.hero.supportingLine}
+        description={page.hero.description}
+        media={<img src={heroTint} alt={page.hero.imageAlt ?? ''} loading="eager" fetchPriority="high" draggable={false} />}
       />
 
-      {/* ── Your Cabin / Controlled — reusable premium intro block ── */}
-      <ServiceIntroSection
-        kicker="Your Cabin"
-        statement="Controlled."
-        description="Window film is selected around more than darkness. At Wraptors Dubai, car window tint is approached around heat performance, privacy, visibility and the appearance of the vehicle, then installed cleanly across the glass for a finish that belongs with the car."
-      />
-
-      {/* ── Interactive VLT comparison ── */}
-      <TintCompareSection />
-
-      {/* ── What is ceramic tint? — educational, same centered system ── */}
-      <section className={styles.introCentered}>
-        <div className={styles.container}>
-          <h2 className={styles.introTitle}>What Is Ceramic Tint?</h2>
-          <p className={styles.introSub}>
-            Ceramic tint uses advanced nano-ceramic particles to reduce solar heat and glare while maintaining clear visibility. Its metal-free construction avoids interference with GPS, mobile and radio signals, bringing greater comfort to your cabin without relying on the darkest shade.
-          </p>
-        </div>
-      </section>
-
-      {/* ── 2. Two-photo showcase — "Comfort Meets Presence." ── */}
-      <section
-        ref={showcaseRef}
-        className={`${styles.showcase} ${showcaseVisible ? styles.showcaseVisible : ''}`}
-      >
-        <div className={styles.showcaseTile}>
-          <img src={showcase1} alt="Wraptors ceramic tint install detail" className={styles.showcaseImg} loading="lazy" />
-        </div>
-        <div className={styles.showcaseTile}>
-          <img src={showcase2} alt="Wraptors ceramic tint install detail" className={styles.showcaseImg} loading="lazy" />
-        </div>
-        <span className={styles.showcaseOverlayText}>Comfort Meets Presence.</span>
-      </section>
-
-      {/* ── 3. Shared quote section ── */}
-      <ServiceDetails service="tint" />
-
-      <QuoteSection
-        id="cta"
-        initialService="tint"
-        subtitle="Ready to take the next step?"
-        compact
-      />
-
-      {/* ── 4. Matching-car photo pair — no overlay, stands on its own ── */}
-      <section
-        ref={carPairRef}
-        className={`${styles.carPair} ${carPairVisible ? styles.carPairVisible : ''}`}
-      >
-        <div className={styles.carPairTile}>
-          <img src={carPairFront} alt="Wraptors tinted Infiniti QX80, front" className={styles.carPairImg} loading="lazy" />
-        </div>
-        <div className={styles.carPairTile}>
-          <img src={carPairRear} alt="Wraptors tinted Infiniti QX80, rear" className={styles.carPairImg} loading="lazy" />
-        </div>
-      </section>
-
-      <AftercareSection service="tint" />
-      <ServiceFaqSection service="tint" />
-      <RelatedInsights category="window-tint" />
+      {/* Sections in the order set in the CMS (src/data/servicePages.js). */}
+      {visibleSections(page).map((s) => {
+        const Built = BUILT_IN[s.id];
+        return Built
+          ? <Built key={s.id} section={s} />
+          : <SharedSection key={s.id} section={s} serviceId={PAGE_KEY} learnCategory="window-tint" />;
+      })}
 
       <Footer solid />
     </>
   );
 }
+
+const alt = (s, i) => s.imageAlts?.[i] ?? '';
+
+// ── Interactive VLT comparison ──
+function Compare({ section: s }) {
+  return <TintCompareSection eyebrow={s.eyebrow} heading={s.heading} text={s.text} note={s.note} />;
+}
+
+// ── What is ceramic tint? — educational, same centered system ──
+function CeramicTint({ section: s }) {
+  return (
+    <section className={styles.introCentered}>
+      <div className={styles.container}>
+        <h2 className={styles.introTitle}><Lines text={s.heading} /></h2>
+        {s.text && <p className={styles.introSub}>{s.text}</p>}
+      </div>
+    </section>
+  );
+}
+
+// ── Two-photo showcase — "Comfort Meets Presence." ──
+function Showcase({ section: s }) {
+  const [ref, visible] = useReveal(0.15);
+  return (
+    <section ref={ref} className={`${styles.showcase} ${visible ? styles.showcaseVisible : ''}`}>
+      <div className={styles.showcaseTile}>
+        <img src={showcase1} alt={alt(s, 0)} className={styles.showcaseImg} loading="lazy" />
+      </div>
+      <div className={styles.showcaseTile}>
+        <img src={showcase2} alt={alt(s, 1)} className={styles.showcaseImg} loading="lazy" />
+      </div>
+      {s.text && <span className={styles.showcaseOverlayText}>{s.text}</span>}
+    </section>
+  );
+}
+
+// ── Matching-car photo pair — no overlay, stands on its own ──
+function CarPair({ section: s }) {
+  const [ref, visible] = useReveal(0.15);
+  return (
+    <section ref={ref} className={`${styles.carPair} ${visible ? styles.carPairVisible : ''}`}>
+      <div className={styles.carPairTile}>
+        <img src={carPairFront} alt={alt(s, 0)} className={styles.carPairImg} loading="lazy" />
+      </div>
+      <div className={styles.carPairTile}>
+        <img src={carPairRear} alt={alt(s, 1)} className={styles.carPairImg} loading="lazy" />
+      </div>
+    </section>
+  );
+}
+
+// Built-in sections of this page, by section id. Everything else (statements,
+// process, text sections, shared parts) renders through SharedSection.
+const BUILT_IN = {
+  compare: Compare,
+  'ceramic-tint': CeramicTint,
+  showcase: Showcase,
+  'car-pair': CarPair,
+};

@@ -3,11 +3,8 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import ServiceHero from './ServiceHero';
 import ServiceIntroSection from './ServiceIntroSection';
-import RelatedInsights from './RelatedInsights';
-import AftercareSection from './AftercareSection';
-import ServiceFaqSection from './ServiceFaqSection';
-import ServiceDetails from './ServiceDetails';
-import QuoteSection from './QuoteSection';
+import { Lines, SharedSection } from './ServiceSections';
+import { visibleSections } from '../lib/servicePageContent';
 import styles from './PPFPage.module.css';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { SITE_URL } from '../lib/siteConfig';
@@ -41,72 +38,58 @@ import mobileFendersMirrors from '../../mobile assests/ChatGPT Image Jun 15, 202
 import mobileDoorsRear      from '../../mobile assests/ChatGPT Image Jun 15, 2026, 12_36_02 PM.png';
 import mobileRearBumper     from '../../mobile assests/Rear.png';
 import { PAGE_SEO } from '../data/pageSeo';
+import { SERVICE_PAGES } from '../data/servicePages';
 
 // ── Data ──────────────────────────────────────────────────────────────────────
+// Media, masks, icons and callout positions stay here; every visible text
+// (zone labels/titles/descriptions, layer names, card copy, captions) comes
+// from the CMS (src/data/servicePages.js), matched by position.
 
 // callout.from = where the line originates (on the highlighted zone), as % of image
 // callout.to   = where the text label lives, as % of image (top-left corner of box)
 const ZONES = [
   {
     id: 'full-car',
-    label: 'Full Car',
     photo: ppfFullCar,
     mask: null,
     overlay: null,
-    title: 'Full Vehicle Overview',
-    desc: 'Tap a zone on the car to explore PPF coverage — or select a panel below.',
     callout: null,
   },
   {
     id: 'hood',
-    label: 'Hood',
     photo: ppfHood,
     mask: ppfHoodMask,
     overlay: null,
-    title: 'Hood Protection',
-    desc: 'The hood is the first line of impact — exposed to stone chips, insects, and road debris at speed. PPF preserves the factory finish and self-heals light surface marks.',
     callout: { from: { x: 47, y: 38 }, to: { x: 63, y: 7 } },
   },
   {
     id: 'front-bumper',
-    label: 'Front Bumper',
     photo: ppfFrontBumper,
     mask: ppfFrontBumperMask,
     overlay: null,
     photoPosition: 'center 65%',
-    title: 'Front Bumper',
-    desc: 'Constant low-speed contact and high-speed debris make the front bumper one of the most vulnerable surfaces. Film coverage keeps it chip-free and showroom-ready.',
     callout: { from: { x: 50, y: 78 }, to: { x: 4, y: 7 } },
   },
   {
     id: 'fenders-mirrors',
-    label: 'Fenders & Mirrors',
     photo: ppfFenderMirror,
     mask: ppfFenderMirrorMask,
     overlay: null,
     photoPosition: 'center 35%',
-    title: 'Fenders & Mirrors',
-    desc: 'Front fenders take tyre throw-up and edge contact. Mirror housings face daily handling and wash cycles. Both benefit from durable, invisible film protection.',
     callout: { from: { x: 30, y: 30 }, to: { x: 4, y: 7 } },
   },
   {
     id: 'doors-rear-fender',
-    label: 'Doors & Rear Fender',
     photo: ppfBackFenderDoor,
     mask: ppfBackFenderDoorMask,
     overlay: null,
-    title: 'Doors & Rear Fender',
-    desc: 'Side panels accumulate parking scratches and door dings. Film adds an invisible barrier that absorbs impact and keeps every panel flawless.',
     callout: { from: { x: 55, y: 46 }, to: { x: 4, y: 7 } },
   },
   {
     id: 'rear-bumper',
-    label: 'Rear Bumper',
     photo: ppfBackBumper,
     mask: ppfBackBumperMask,
     overlay: null,
-    title: 'Rear Bumper',
-    desc: 'Loading contact and parking wear the rear bumper fastest. PPF protects the surface from abrasion without altering the OEM finish or sensor accuracy.',
     callout: { from: { x: 50, y: 60 }, to: { x: 63, y: 7 } },
   },
 ];
@@ -120,87 +103,48 @@ const HOTSPOTS = [
   { id: 'hs-rear',         targetId: 'doors-rear-fender', label: 'Rear Panel',   x: 82, y: 50 },
 ];
 
-const BENEFITS = [
-  {
-    title: 'Self-Healing Surface',
-    desc:  'Minor swirls and light scratches vanish on their own with heat — the film repairs itself.',
-    icon: (
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <path d="M16 3L29 8V16C29 23 23 28.5 16 31C9 28.5 3 23 3 16V8L16 3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M11 16C11 13.24 13.24 11 16 11C18.76 11 21 13.24 21 16" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-        <path d="M21 16L19 13.5M21 16L23.5 13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Invisible Finish',
-    desc:  'Optically clear film with zero visual impact. Your paint colour and factory gloss stay perfect.',
-    icon: (
-      <svg viewBox="0 0 32 28" fill="none" aria-hidden="true">
-        <path d="M2 14C2 14 6.5 4 16 4C25.5 4 30 14 30 14C30 14 25.5 24 16 24C6.5 24 2 14 2 14Z" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="16" cy="14" r="4.5" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="16" cy="14" r="1.5" fill="currentColor" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Chip & Scratch Protection',
-    desc:  'Absorbs stone chips, road debris, and daily abrasions before they ever reach your paint.',
-    icon: (
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <path d="M16 3L28 10V22L16 29L4 22V10L16 3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M10 16L14.5 20.5L22 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
-  {
-    title: 'Long-Term Preservation',
-    desc:  'Blocks UV, oxidation, and environmental contamination — keeping paint depth and resale value intact for years.',
-    icon: (
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <circle cx="16" cy="16" r="13" stroke="currentColor" strokeWidth="1.4" />
-        <path d="M16 8V16L21 20" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
-  },
+// Icons of the four "What the Film Does" cards, in card order.
+const BENEFIT_ICONS = [
+  (
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M16 3L29 8V16C29 23 23 28.5 16 31C9 28.5 3 23 3 16V8L16 3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M11 16C11 13.24 13.24 11 16 11C18.76 11 21 13.24 21 16" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M21 16L19 13.5M21 16L23.5 13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  (
+    <svg viewBox="0 0 32 28" fill="none" aria-hidden="true">
+      <path d="M2 14C2 14 6.5 4 16 4C25.5 4 30 14 30 14C30 14 25.5 24 16 24C6.5 24 2 14 2 14Z" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="16" cy="14" r="4.5" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="16" cy="14" r="1.5" fill="currentColor" />
+    </svg>
+  ),
+  (
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M16 3L28 10V22L16 29L4 22V10L16 3Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M10 16L14.5 20.5L22 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+  (
+    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <circle cx="16" cy="16" r="13" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M16 8V16L21 20" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
 ];
 
 // mobileFocus only applies on mobile, where the gallery crops to a fixed
 // 4:3 frame — it keeps each photo's key detail in view under that crop.
 // Desktop shows the photos at their natural aspect ratio, uncropped.
 const GALLERY = [
-  { img: gallery1, label: 'Precision Seam Alignment', mobileFocus: 'center 22%' },
-  { img: gallery2, label: 'Custom Livery Protection', mobileFocus: 'center 30%' },
-  { img: gallery3, label: 'Full Front-End Coverage', mobileFocus: 'center 42%' },
-  { img: astonMartin4, label: 'Front Clip Installation', mobileFocus: 'center 38%' },
+  { img: gallery1, mobileFocus: 'center 22%' },
+  { img: gallery2, mobileFocus: 'center 30%' },
+  { img: gallery3, mobileFocus: 'center 42%' },
+  { img: astonMartin4, mobileFocus: 'center 38%' },
 ];
 
-const LAYERS = [
-  {
-    id: 'topcoat',
-    name: 'Advanced Topcoat',
-    microns: '12μm',
-    details: ['Self-healing surface', 'Gloss enhancement & stain resistance'],
-  },
-  {
-    id: 'tpu',
-    name: 'TPU Protection Layer',
-    microns: '159μm',
-    details: ['Flexible, impact-absorbing film', 'Defence against chips, scratches & debris'],
-  },
-  {
-    id: 'adhesive',
-    name: 'Adhesive Layer',
-    microns: '32μm',
-    details: ['Bonds film seamlessly to paint', 'Clean installation, permanent hold'],
-  },
-  {
-    id: 'liner',
-    name: 'Release Liner',
-    microns: '85μm',
-    details: ['Protective backing — removed during installation'],
-  },
-];
+// Layer ids pick each film's CSS treatment (styles.f_<id>), in layer order.
+const LAYER_IDS = ['topcoat', 'tpu', 'adhesive', 'liner'];
 
 // Maps each zone id to its prepared mobile screenshot
 const MOBILE_IMAGES = {
@@ -214,9 +158,10 @@ const MOBILE_IMAGES = {
 
 // ── Coverage Explorer ─────────────────────────────────────────────────────────
 
-function CoverageExplorer() {
+function CoverageExplorer({ section: s }) {
+  const zones = ZONES.map((z, i) => ({ ...z, label: '', title: '', desc: '', ...s.zones?.[i] }));
   const [activeId, setActiveId] = useState('full-car');
-  const activeZone = ZONES.find(z => z.id === activeId);
+  const activeZone = zones.find(z => z.id === activeId);
 
   const select = (id) => {
     if (id !== activeId) setActiveId(id);
@@ -227,8 +172,8 @@ function CoverageExplorer() {
       <div className={styles.container}>
 
         <div className={styles.explorerHead}>
-          <span className={styles.eyebrow}>Coverage Explorer</span>
-          <h2 className={styles.explorerTitle}>PPF Coverage Explorer</h2>
+          <span className={styles.eyebrow}>{s.eyebrow}</span>
+          <h2 className={styles.explorerTitle}>{s.heading}</h2>
         </div>
 
         <div className={styles.explorerLayout}>
@@ -238,7 +183,7 @@ function CoverageExplorer() {
             <div className={styles.photoStage}>
 
               {/* All slots pre-rendered so images load in background */}
-              {ZONES.map(zone => (
+              {zones.map(zone => (
                 <div
                   key={zone.id}
                   className={`${styles.photoSlot} ${activeId === zone.id ? styles.photoSlotOn : ''}`}
@@ -356,7 +301,7 @@ function CoverageExplorer() {
 
             {/* Mobile photo stage — prepared screenshots, instant-swap with fade */}
             <div className={styles.mobilePhotoStage}>
-              {ZONES.map(zone => (
+              {zones.map(zone => (
                 <div
                   key={zone.id}
                   className={`${styles.photoSlot} ${activeId === zone.id ? styles.photoSlotOn : ''}`}
@@ -377,13 +322,11 @@ function CoverageExplorer() {
           <div className={styles.ctrlPanel}>
 
             <div className={styles.ctrlHead}>
-              <p className={styles.explorerSub}>
-                Explore how Paint Protection Film protects each high-impact zone of the vehicle.
-              </p>
+              <p className={styles.explorerSub}>{s.text}</p>
             </div>
 
             <div className={styles.zoneGrid}>
-              {ZONES.map(zone => (
+              {zones.map(zone => (
                 <button
                   key={zone.id}
                   className={`${styles.zoneBtn} ${activeId === zone.id ? styles.zoneBtnOn : ''}`}
@@ -398,7 +341,7 @@ function CoverageExplorer() {
               href={`mailto:${STUDIO_EMAIL}?subject=PPF Quote – ${activeZone.title}&body=I'm interested in: ${activeZone.title}`}
               className={styles.explorerCta}
             >
-              Request This Coverage
+              {s.ctaLabel}
               <span className={styles.explorerCtaArrow}>→</span>
             </a>
 
@@ -411,7 +354,7 @@ function CoverageExplorer() {
 
 // ── Layer Breakdown ───────────────────────────────────────────────────────────
 
-function LayerBreakdown() {
+function LayerBreakdown({ section: s }) {
   const sectionRef = useRef(null);
   const [visible, setVisible] = useState(false);
 
@@ -426,23 +369,23 @@ function LayerBreakdown() {
     return () => ob.disconnect();
   }, []);
 
+  const layers = LAYER_IDS.map((id, i) => ({ id, name: '', microns: '', details: [], ...s.layers?.[i] }));
+
   return (
     <section className={styles.layerSection} ref={sectionRef}>
       <div className={styles.layerBgGlow} aria-hidden="true" />
       <div className={styles.container}>
 
         <div className={styles.layerHeader}>
-          <span className={styles.eyebrow}>Film Construction</span>
+          <span className={styles.eyebrow}>{s.eyebrow}</span>
           <h2 className={styles.sectionTitle}>
-            Precision-Crafted Protection,<br />Layer by Layer
+            <Lines text={s.heading} />
           </h2>
-          <p className={styles.sectionSub}>
-            Engineered with multiple layers of clarity, durability, and invisible defence.
-          </p>
+          <p className={styles.sectionSub}>{s.text}</p>
         </div>
 
         <div className={styles.lGrid}>
-          {LAYERS.map((layer, i) => (
+          {layers.map((layer, i) => (
             <div
               key={layer.id}
               className={`${styles.lRow} ${visible ? styles.lRowOn : ''}`}
@@ -456,7 +399,7 @@ function LayerBreakdown() {
                 <h3 className={styles.lName}>{layer.name}</h3>
                 <span className={styles.lMicrons}>{layer.microns}</span>
                 <ul className={styles.lBullets}>
-                  {layer.details.map(d => <li key={d}>{d}</li>)}
+                  {layer.details.map((d, j) => <li key={j}>{d}</li>)}
                 </ul>
               </div>
 
@@ -485,7 +428,106 @@ function LayerBreakdown() {
   );
 }
 
+// ── PPF explanation image ─────────────────────────────────────────────────────
+function Explainer({ section: s }) {
+  return (
+    <section className={styles.descImgSection}>
+      <img src={ppfDescImg} alt={s.imageAlt ?? ''} className={styles.descImg} draggable={false} />
+    </section>
+  );
+}
+
+// ── What the film does ────────────────────────────────────────────────────────
+function Benefits({ section: s }) {
+  return (
+    <section className={styles.benefitsSection}>
+      <div className={styles.container}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>{s.eyebrow}</span>
+          <h2 className={styles.sectionTitle}>{s.heading}</h2>
+        </div>
+        <div className={styles.benefitsGrid}>
+          {BENEFIT_ICONS.map((icon, i) => (
+            <div key={i} className={styles.benefitCard}>
+              <div className={styles.benefitIcon}>{icon}</div>
+              <h3 className={styles.benefitTitle}>{s.items?.[i]?.title}</h3>
+              <p className={styles.benefitDesc}>{s.items?.[i]?.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── Colour PPF — the same premium intro block as "Your Paint", so it reads as
+//    part of the page rather than a new section (anchor: #colour-ppf) ──
+function ColourPpf({ section: s }) {
+  return <ServiceIntroSection id="colour-ppf" kicker={s.kicker} statement={s.statement} description={s.description} options={s.options} />;
+}
+
+// ── PPF in the wild ───────────────────────────────────────────────────────────
+function Gallery({ section: s }) {
+  return (
+    <section className={styles.gallerySection}>
+      <div className={styles.container}>
+        <div className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>{s.heading}</h2>
+          {s.text && <p className={styles.sectionSub}>{s.text}</p>}
+        </div>
+        <div className={styles.galleryGrid}>
+          {GALLERY.map(({ img, mobileFocus }, i) => (
+            <figure key={i} className={styles.galleryCard}>
+              <img
+                src={img}
+                alt={s.items?.[i]?.label ?? ''}
+                className={styles.galleryImg}
+                style={{ '--mobileFocus': mobileFocus }}
+                draggable={false}
+              />
+            </figure>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── Final CTA ─────────────────────────────────────────────────────────────────
+function FinalCta({ section: s }) {
+  return (
+    <section className={styles.ctaSection}>
+      <div className={styles.container}>
+        <span className={styles.eyebrow}>{s.eyebrow}</span>
+        <h2 className={styles.ctaTitle}>{s.heading}</h2>
+        <p className={styles.ctaSub}>{s.text}</p>
+        <a
+          href={`mailto:${STUDIO_EMAIL}?subject=PPF Coverage Request`}
+          className={styles.ctaBtn}
+        >
+          {s.buttonLabel}
+          <span className={styles.ctaArrow}>→</span>
+        </a>
+      </div>
+    </section>
+  );
+}
+
+// Built-in sections of this page, by section id. Everything else (statements,
+// process, text sections, shared parts) renders through SharedSection.
+const BUILT_IN = {
+  coverage: CoverageExplorer,
+  layers: LayerBreakdown,
+  explainer: Explainer,
+  benefits: Benefits,
+  'colour-ppf': ColourPpf,
+  gallery: Gallery,
+  'final-cta': FinalCta,
+};
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
+
+const PAGE_KEY = 'ppf';
 
 export default function PPFPage() {
   useDocumentMeta(
@@ -493,6 +535,7 @@ export default function PPFPage() {
     PAGE_SEO['/services/ppf/'].description,
     `${SITE_URL}/services/ppf/`
   );
+  const page = SERVICE_PAGES[PAGE_KEY];
 
   return (
     <>
@@ -500,112 +543,20 @@ export default function PPFPage() {
 
       {/* ── HERO — shared ServiceHero, same family as every service page ── */}
       <ServiceHero
-        eyebrow="Wraptors Dubai · PPF Paint Protection Film"
-        headline="Preserve The Original."
-        supportingLine="Full Body PPF · High Impact Protection · Colour PPF"
-        media={<img src={heroImg} alt="" loading="eager" fetchPriority="high" draggable={false} />}
+        eyebrow={page.hero.eyebrow}
+        headline={page.hero.headline}
+        supportingLine={page.hero.supportingLine}
+        description={page.hero.description}
+        media={<img src={heroImg} alt={page.hero.imageAlt ?? ''} loading="eager" fetchPriority="high" draggable={false} />}
       />
 
-      {/* ── Your Paint / Preserved — reusable premium intro block ── */}
-      <ServiceIntroSection
-        kicker="Your Paint"
-        statement="Preserved."
-        description="At Wraptors in Dubai, paint protection film (PPF) is built around preserving the finish that came with the car. We plan coverage around how the vehicle is driven, from exposed front-end areas to complete body protection, then install the film with close attention to alignment, edges and complex panels."
-      />
-
-      {/* ── 2. COVERAGE EXPLORER ─────────────────────────────────── */}
-      <CoverageExplorer />
-
-      {/* ── 4. FILM CONSTRUCTION ─────────────────────────────────── */}
-      <LayerBreakdown />
-
-      {/* ── 5. PPF EXPLANATION IMAGE ─────────────────────────────── */}
-      <section className={styles.descImgSection}>
-        <img src={ppfDescImg} alt="" className={styles.descImg} draggable={false} />
-      </section>
-
-      {/* ── 6. WHAT THE FILM DOES ────────────────────────────────── */}
-      <section className={styles.benefitsSection}>
-        <div className={styles.container}>
-          <div className={styles.sectionHead}>
-            <span className={styles.eyebrow}>Why PPF</span>
-            <h2 className={styles.sectionTitle}>What the Film Does</h2>
-          </div>
-          <div className={styles.benefitsGrid}>
-            {BENEFITS.map(b => (
-              <div key={b.title} className={styles.benefitCard}>
-                <div className={styles.benefitIcon}>{b.icon}</div>
-                <h3 className={styles.benefitTitle}>{b.title}</h3>
-                <p className={styles.benefitDesc}>{b.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── Colour PPF — the same premium intro block as "Your Paint",
-           so it reads as part of the page rather than a new section ── */}
-      <ServiceIntroSection
-        id="colour-ppf"
-        kicker="Colour PPF"
-        statement="Colour, Protected."
-        description="Colour PPF combines a colour change with paint protection. Instead of vinyl, the new colour comes from the same kind of thick, flexible urethane film as clear PPF, so the car gets a completely new look while the original paint underneath stays shielded from stone chips, light scratches and the Dubai sun. Like clear film, it is planned panel by panel and installed with close attention to edges and alignment, and it can be removed later to reveal the factory finish."
-      />
-
-      {/* ── 7. PPF IN THE WILD ───────────────────────────────────── */}
-      <section className={styles.gallerySection}>
-        <div className={styles.container}>
-          <div className={styles.sectionHead}>
-            <h2 className={styles.sectionTitle}>Protection in Detail</h2>
-            <p className={styles.sectionSub}>A closer look at the details behind every installation.</p>
-          </div>
-          <div className={styles.galleryGrid}>
-            {GALLERY.map(({ img, label, mobileFocus }) => (
-              <figure key={label} className={styles.galleryCard}>
-                <img
-                  src={img}
-                  alt={label}
-                  className={styles.galleryImg}
-                  style={{ '--mobileFocus': mobileFocus }}
-                  draggable={false}
-                />
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <ServiceDetails service="ppf" />
-
-      <QuoteSection
-        id="cta"
-        initialService="ppf"
-        subtitle="Ready to take the next step?"
-        compact
-      />
-
-      {/* ── 8. AFTERCARE ─────────────────────────────────────────── */}
-      <AftercareSection service="ppf" />
-
-      <ServiceFaqSection service="ppf" />
-
-      <RelatedInsights category="paint-protection-film" />
-
-      {/* ── 9. FINAL CTA ─────────────────────────────────────────── */}
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <span className={styles.eyebrow}>Get Protected</span>
-          <h2 className={styles.ctaTitle}>Ready to protect your finish?</h2>
-          <p className={styles.ctaSub}>Tell us your vehicle and preferred coverage. We handle the rest.</p>
-          <a
-            href={`mailto:${STUDIO_EMAIL}?subject=PPF Coverage Request`}
-            className={styles.ctaBtn}
-          >
-            Request PPF Coverage
-            <span className={styles.ctaArrow}>→</span>
-          </a>
-        </div>
-      </section>
+      {/* Sections in the order set in the CMS (src/data/servicePages.js). */}
+      {visibleSections(page).map((s) => {
+        const Built = BUILT_IN[s.id];
+        return Built
+          ? <Built key={s.id} section={s} />
+          : <SharedSection key={s.id} section={s} serviceId={PAGE_KEY} learnCategory="paint-protection-film" />;
+      })}
 
       <Footer solid />
     </>

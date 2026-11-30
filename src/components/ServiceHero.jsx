@@ -2,6 +2,17 @@ import styles from './ServiceHero.module.css';
 import { STUDIO_PHONE, STUDIO_PHONE_DISPLAY } from '../lib/studioContact';
 import { START_PROJECT_WHATSAPP_URL } from '../lib/whatsappEnquiry';
 
+const DESCRIPTION_STYLE = {
+  maxWidth: '560px',
+  margin: '16px 0 0',
+  fontFamily: 'var(--font-ui)',
+  fontSize: 'clamp(0.86rem, 1.05vw, 0.95rem)',
+  lineHeight: 1.7,
+  letterSpacing: '0.01em',
+  color: 'rgba(255, 255, 255, 0.78)',
+  textShadow: '0 1px 10px rgba(0, 0, 0, 0.55)',
+};
+
 // Shared hero for every service page — identical structure, positioning,
 // typography hierarchy, spacing and overlay treatment everywhere. Only the
 // media (video / image / canvas, passed in as `media`) and the wording
@@ -10,6 +21,9 @@ export default function ServiceHero({
   eyebrow,
   headline,
   supportingLine,
+  // Optional short paragraph under the supporting line (CMS). Styled inline
+  // so the shared hero stylesheet, and every page using it, stays unchanged.
+  description,
   ctaLabel = 'Start Your Project',
   ctaHref = START_PROJECT_WHATSAPP_URL,
   media,
@@ -35,6 +49,7 @@ export default function ServiceHero({
           <span className={`${styles.headline} ${compactHeadline ? styles.headlineCompact : ''}`}>{headline}</span>
         </h1>
         <span className={styles.heroSubline}>{supportingLine}</span>
+        {description && <p style={DESCRIPTION_STYLE}>{description}</p>}
         <div className={styles.ctaRow}>
           <a
             href={ctaHref}

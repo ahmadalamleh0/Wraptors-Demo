@@ -17,7 +17,13 @@ const TINT_OPTIONS = [
   { id: '35',   label: '35%',     img: tint35Img, alt: 'Mercedes-Benz G-Class with 35% VLT window tint' },
 ];
 
-export default function TintCompareSection() {
+// Headings and text: editable in the CMS (Window Tint page, "Tint comparison").
+export default function TintCompareSection({
+  eyebrow = 'Compare Tint Options',
+  heading = 'See The Difference.',
+  text = 'Explore different tint shades and find your preferred look.',
+  note = 'Visual preview only. Actual appearance varies.',
+}) {
   const [selected, setSelected] = useState('none');
   const active = TINT_OPTIONS.find((o) => o.id === selected) ?? TINT_OPTIONS[0];
 
@@ -34,11 +40,9 @@ export default function TintCompareSection() {
   return (
     <section className={styles.section}>
       <div className={styles.head}>
-        <span className={styles.eyebrow}>Compare Tint Options</span>
-        <h2 className={styles.heading}>See The Difference.</h2>
-        <p className={styles.sub}>
-          Explore different tint shades and find your preferred look.
-        </p>
+        <span className={styles.eyebrow}>{eyebrow}</span>
+        <h2 className={styles.heading}>{heading}</h2>
+        {text && <p className={styles.sub}>{text}</p>}
       </div>
 
       <div className={styles.layout}>
@@ -61,7 +65,7 @@ export default function TintCompareSection() {
           ))}
         </div>
 
-        <p className={styles.note}>Visual preview only. Actual appearance varies.</p>
+        {note && <p className={styles.note}>{note}</p>}
       </div>
     </section>
   );

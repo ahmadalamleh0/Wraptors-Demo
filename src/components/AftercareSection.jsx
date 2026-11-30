@@ -6,7 +6,13 @@ import { getAftercareProducts } from '../data/aftercareProducts';
 // so each service page shows only the real products that genuinely apply
 // to it, rather than the same three cards everywhere. Drop it onto any
 // service page as <AftercareSection service="wraps" />.
-export default function AftercareSection({ service }) {
+// eyebrow / heading / text: editable per page in the CMS (service_page).
+export default function AftercareSection({
+  service,
+  eyebrow = 'Aftercare',
+  heading = "Don't Forget the Aftercare",
+  text = 'Keep your protected finish looking fresh with Wraptors-approved care products.',
+}) {
   const products = getAftercareProducts(service);
   if (products.length === 0) return null;
 
@@ -14,11 +20,9 @@ export default function AftercareSection({ service }) {
     <section className={styles.section}>
       <div className={styles.container}>
         <div className={styles.sectionHead}>
-          <span className={styles.eyebrow}>Aftercare</span>
-          <h2 className={styles.sectionTitle}>Don&apos;t Forget the Aftercare</h2>
-          <p className={styles.sectionSub}>
-            Keep your protected finish looking fresh with Wraptors-approved care products.
-          </p>
+          <span className={styles.eyebrow}>{eyebrow}</span>
+          <h2 className={styles.sectionTitle}>{heading}</h2>
+          <p className={styles.sectionSub}>{text}</p>
         </div>
       </div>
 

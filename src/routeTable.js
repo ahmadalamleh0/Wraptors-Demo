@@ -3,11 +3,17 @@ import { lazyRoute } from './lib/lazyRoute';
 
 // Every page except the homepage lives in its own chunk, so the homepage
 // only downloads and runs the code it actually needs.
-export const ServicePage       = lazyRoute(() => import('./components/ServicePage'));
-export const StarlightPage     = lazyRoute(() => import('./components/StarlightPage'));
-export const PPFPage           = lazyRoute(() => import('./components/PPFPage'));
-export const WrapsPage         = lazyRoute(() => import('./components/WrapsPage'));
-export const TintPage          = lazyRoute(() => import('./components/TintPage'));
+// Service pages also wait for any extra chunk their CMS content needs (a
+// "Text section"), so the page renders in one go.
+const withSections = (load) => () => Promise.all([
+  load(),
+  import('./lib/servicePageContent').then((m) => m.preloadServiceSections()),
+]).then(([page]) => page);
+export const ServicePage       = lazyRoute(withSections(() => import('./components/ServicePage')));
+export const StarlightPage     = lazyRoute(withSections(() => import('./components/StarlightPage')));
+export const PPFPage           = lazyRoute(withSections(() => import('./components/PPFPage')));
+export const WrapsPage         = lazyRoute(withSections(() => import('./components/WrapsPage')));
+export const TintPage          = lazyRoute(withSections(() => import('./components/TintPage')));
 export const FocusServiceRoute = lazyRoute(() => import('./components/FocusServiceRoute'));
 export const GeoPage           = lazyRoute(() => import('./components/GeoPage'));
 export const LearnHub          = lazyRoute(() => import('./components/LearnHub'));

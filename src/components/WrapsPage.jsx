@@ -2,16 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import ServiceHero from './ServiceHero';
-import ServiceIntroSection from './ServiceIntroSection';
-import ServiceProcess from './ServiceProcess';
-import AftercareSection from './AftercareSection';
-import RelatedInsights from './RelatedInsights';
-import QuoteSection from './QuoteSection';
-import ServiceFaqSection from './ServiceFaqSection';
-import ServiceDetails from './ServiceDetails';
+import { Lines, SharedSection } from './ServiceSections';
+import { visibleSections } from '../lib/servicePageContent';
 import styles from './WrapsPage.module.css';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
+import { useReveal } from '../lib/useReveal';
 import { SITE_URL } from '../lib/siteConfig';
+import { SERVICE_PAGES } from '../data/servicePages';
 
 // ── Hero media ──────────────────────────────────────────────────────────
 import heroVideoSrc from '../../Wraptors Media/AQMO8KUY36WzJZuIMrrq-tMy8Xp0txB138Wh_HiArRceWtYAEVphuhXgnSVU7qGiEPtzYaEXtv1H6lKthvFzjA-GjN-vpr06TXXbT34.mp4';
@@ -44,32 +41,7 @@ import cw4 from '../../Wraptors Media/commercial/WhatsApp Image 2026-09-20 at 12
 import cw5 from '../../Wraptors Media/commercial/695705239_18403186552146462_7052859159874241461_n.jpg';
 import { PAGE_SEO } from '../data/pageSeo';
 
-// Reusable process system (see ServiceProcess.jsx) — this data shape is
-// what later gets swapped per service (PPF, Ceramic, Tint, Starlight,
-// Commercial Wraps): eyebrow/heading live on the WrapsPage call below,
-// steps just carry their own number/title/desc.
-const PROCESS_STEPS = [
-  {
-    n: '01',
-    title: 'Direction',
-    desc: 'We plan the colour, finish and coverage around your car and the result you want.',
-  },
-  {
-    n: '02',
-    title: 'Preparation',
-    desc: 'Each panel is cleaned and prepared, with trim removed where needed for a precise fit.',
-  },
-  {
-    n: '03',
-    title: 'Installation',
-    desc: 'Film is carefully fitted around curves, edges and recesses, with close attention to every detail.',
-  },
-  {
-    n: '04',
-    title: 'Final Finish',
-    desc: 'Edges and seams are checked, trim is refitted, and the vehicle is inspected before handover.',
-  },
-];
+const PAGE_KEY = 'wraps';
 
 export default function WrapsPage() {
   useDocumentMeta(
@@ -77,85 +49,10 @@ export default function WrapsPage() {
     PAGE_SEO['/services/wraps/'].description,
     `${SITE_URL}/services/wraps/`
   );
+  const page = SERVICE_PAGES[PAGE_KEY];
 
   const videoRef = useRef(null);
   const [videoReady, setVideoReady] = useState(false);
-
-  const galleryRef = useRef(null);
-  const [galleryVisible, setGalleryVisible] = useState(false);
-
-  useEffect(() => {
-    const el = galleryRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setGalleryVisible(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.15 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const wagonRef = useRef(null);
-  const [wagonVisible, setWagonVisible] = useState(false);
-
-  useEffect(() => {
-    const el = wagonRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setWagonVisible(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.15 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const commercialRef = useRef(null);
-  const [commercialVisible, setCommercialVisible] = useState(false);
-
-  useEffect(() => {
-    const el = commercialRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setCommercialVisible(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.12 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const brandRef = useRef(null);
-  const [brandVisible, setBrandVisible] = useState(false);
-
-  useEffect(() => {
-    const el = brandRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setBrandVisible(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.2 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -195,9 +92,10 @@ export default function WrapsPage() {
 
         {/* ── Hero — shared ServiceHero, full-bleed video + glass CTA ── */}
         <ServiceHero
-          eyebrow="Wraptors Dubai · Car Wrapping"
-          headline="Bespoke Styling"
-          supportingLine="Full Wraps · Colour Changes · Custom Finishes"
+          eyebrow={page.hero.eyebrow}
+          headline={page.hero.headline}
+          supportingLine={page.hero.supportingLine}
+          description={page.hero.description}
           media={
             <>
               <img src={heroPoster} alt="" loading="eager" fetchPriority="high" />
@@ -216,133 +114,123 @@ export default function WrapsPage() {
           }
         />
 
-        {/* ── 02 · Choose The Finish — reusable premium intro block ── */}
-        <ServiceIntroSection
-          kicker="Your Car"
-          statement="Reintroduced."
-          description="At our Al Quoz studio, Wraptors handles car wrapping in Dubai, from complete colour changes and partial wraps to bespoke styling built around the vehicle itself. Finishes run from deep gloss to soft satin and flat matte, and chrome delete covers the window surrounds, badges and brightwork in black or a custom colour for a cleaner, blacked-out look. Material, coverage and finish are planned together, then installed with attention to body lines, edges, trim and final presentation."
-          options={['Gloss', 'Satin', 'Matte', 'Chrome Delete']}
-        />
-
-        {/* ── Full photo break — statement sits in the dark space above
-             the roofline, inside the image ── */}
-        <section className={styles.photoBreak}>
-          <img src={fullWrapImg} alt="Wraptors full colour change wrap" className={styles.photoBreakImg} loading="lazy" />
-          <div className={styles.photoBreakOverlay} aria-hidden="true" />
-          <div className={styles.photoBreakTop}>
-            <span className={styles.photoBreakTitle}>Built To<br />Shift Presence.</span>
-          </div>
-        </section>
-
-        {/* ── Brand statement — quiet credibility moment, logo as a
-             supporting mark beside the copy rather than a centred hero. ── */}
-        <section
-          ref={brandRef}
-          className={`${styles.brandStatement} ${brandVisible ? styles.brandStatementVisible : ''}`}
-        >
-          <div className={styles.brandInner}>
-            <div className={styles.brandContent}>
-              <p className={styles.brandHeadline}>
-                Crafting some of the world&rsquo;s most iconic<br className={styles.brandBreak} />{' '}wrapped vehicles.
-              </p>
-              <p className={styles.brandDesc}>
-                Wraptors brings together bespoke styling, experienced installation and a global automotive identity built around standout vehicles. From complete colour transformations to one-off visual directions, every build is approached with the same focus on execution, detail and presence.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ── McLaren spread — one designed editorial sequence, not four
-             random cards. Dominant hero + three supporting shots. ── */}
-        <section
-          ref={galleryRef}
-          className={`${styles.mcGallery} ${galleryVisible ? styles.mcGalleryVisible : ''}`}
-        >
-          <div className={`${styles.mcTile} ${styles.mcTile1}`}>
-            <img src={mcLaren1} alt="Wraptors McLaren build, LBWK widebody, chrome orange wrap" className={styles.mcImg} loading="lazy" />
-            <div className={styles.mcOverlay} aria-hidden="true" />
-            <div className={styles.mcFooter}>
-              <span className={styles.mcFooterEyebrow}>Wraptors Build</span>
-              <span className={styles.mcFooterTitle}>McLaren</span>
-              <span className={styles.mcFooterDetail}>LBWK Widebody &middot; Chrome Orange</span>
-            </div>
-          </div>
-          <div className={`${styles.mcTile} ${styles.mcTile2}`}>
-            <img src={mcLaren2} alt="Wraptors McLaren build detail" className={styles.mcImg} loading="lazy" />
-          </div>
-          <div className={`${styles.mcTile} ${styles.mcTile3}`}>
-            <img src={mcLaren3} alt="Wraptors McLaren build detail" className={styles.mcImg} loading="lazy" />
-          </div>
-          <div className={`${styles.mcTile} ${styles.mcTile4}`}>
-            <img src={mcLaren4} alt="Wraptors McLaren build, rear" className={styles.mcImg} loading="lazy" />
-          </div>
-        </section>
-
-        {/* ── Commercial Wraps — folded into the Wraps page as a section
-             rather than its own page. Same intro system as the rest of
-             this page, then a compact, gapless photo grid. ── */}
-        <ServiceIntroSection
-          kicker="Your Brand"
-          statement="On The Road."
-          description="From a single company vehicle to a coordinated fleet, we turn your vehicles into a clear expression of your business. Purposeful design, considered placement and precise installation bring your branding together across every panel."
-        />
-
-        <section
-          ref={commercialRef}
-          className={`${styles.cwGallery} ${commercialVisible ? styles.cwGalleryVisible : ''}`}
-        >
-          <div className={`${styles.cwTile} ${styles.cwTile1}`}>
-            <img src={cw1} alt="Wraptors commercial wrap, KARI branded van" className={styles.cwImg} loading="lazy" />
-          </div>
-          <div className={`${styles.cwTile} ${styles.cwTile2}`}>
-            <img src={cw2} alt="Wraptors commercial wrap — branded van outside the Wraptors Dubai studio" className={styles.cwImg} loading="lazy" />
-          </div>
-          <div className={`${styles.cwTile} ${styles.cwTile3}`}>
-            <img src={cw3} alt="Wraptors commercial wrap, Anton's Towing & Roadside branded truck" className={styles.cwImg} loading="lazy" />
-          </div>
-          <div className={`${styles.cwTile} ${styles.cwTile4}`}>
-            <img src={cw4} alt="Wraptors commercial wrap installation in progress" className={styles.cwImg} loading="lazy" />
-          </div>
-          <div className={`${styles.cwTile} ${styles.cwTile5}`}>
-            <img src={cw5} alt="Wraptors commercial wrap, branded fleet vehicles" className={styles.cwImg} loading="lazy" />
-          </div>
-        </section>
-
-        {/* ── 04 · The Process — reusable premium vertical timeline ── */}
-        <ServiceProcess
-          eyebrow="The Wraptors Process"
-          heading="From Vision To Finish."
-          steps={PROCESS_STEPS}
-        />
-
-        {/* ── G-Wagon pair — matte bronze AMG build ── */}
-        <section
-          ref={wagonRef}
-          className={`${styles.wagonSpread} ${wagonVisible ? styles.wagonSpreadVisible : ''}`}
-        >
-          <div className={styles.wagonTile}>
-            <img src={gWagon1} alt="Wraptors Mercedes-AMG G-Wagon build, matte bronze wrap" className={styles.wagonImg} loading="lazy" />
-          </div>
-          <div className={styles.wagonTile}>
-            <img src={gWagon2} alt="Wraptors Mercedes-AMG G-Wagon build, side profile" className={styles.wagonImg} loading="lazy" />
-          </div>
-          <span className={styles.wagonOverlayText}>Built Different.</span>
-        </section>
-
-        <ServiceDetails service="wraps" />
-
-        <QuoteSection
-          id="cta"
-          initialService="wraps"
-          subtitle="Ready to take the next step?"
-          compact
-        />
-        <AftercareSection service="wraps" />
-        <ServiceFaqSection service="wraps" />
-        <RelatedInsights category="vehicle-wraps" />
+        {/* Sections in the order set in the CMS (src/data/servicePages.js). */}
+        {visibleSections(page).map((s) => {
+          const Built = BUILT_IN[s.id];
+          return Built
+            ? <Built key={s.id} section={s} />
+            : <SharedSection key={s.id} section={s} serviceId={PAGE_KEY} learnCategory="vehicle-wraps" />;
+        })}
 
       </main>
       <Footer solid />
     </>
   );
 }
+
+const alt = (s, i) => s.imageAlts?.[i] ?? '';
+
+// ── Full photo break — statement sits in the dark space above the roofline,
+//    inside the image ──
+function PhotoBreak({ section: s }) {
+  return (
+    <section className={styles.photoBreak}>
+      <img src={fullWrapImg} alt={s.imageAlt ?? ''} className={styles.photoBreakImg} loading="lazy" />
+      <div className={styles.photoBreakOverlay} aria-hidden="true" />
+      {s.text && (
+        <div className={styles.photoBreakTop}>
+          <span className={styles.photoBreakTitle}><Lines text={s.text} /></span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ── Brand statement — quiet credibility moment, logo as a supporting mark
+//    beside the copy rather than a centred hero. ──
+function BrandStatement({ section: s }) {
+  const [ref, visible] = useReveal(0.2);
+  return (
+    <section ref={ref} className={`${styles.brandStatement} ${visible ? styles.brandStatementVisible : ''}`}>
+      <div className={styles.brandInner}>
+        <div className={styles.brandContent}>
+          <p className={styles.brandHeadline}>
+            <Lines text={s.heading} brClassName={styles.brandBreak} spaced />
+          </p>
+          {s.text && <p className={styles.brandDesc}>{s.text}</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── McLaren spread — one designed editorial sequence, not four random cards.
+//    Dominant hero + three supporting shots. ──
+function McLarenGallery({ section: s }) {
+  const [ref, visible] = useReveal(0.15);
+  return (
+    <section ref={ref} className={`${styles.mcGallery} ${visible ? styles.mcGalleryVisible : ''}`}>
+      <div className={`${styles.mcTile} ${styles.mcTile1}`}>
+        <img src={mcLaren1} alt={alt(s, 0)} className={styles.mcImg} loading="lazy" />
+        <div className={styles.mcOverlay} aria-hidden="true" />
+        <div className={styles.mcFooter}>
+          {s.eyebrow && <span className={styles.mcFooterEyebrow}>{s.eyebrow}</span>}
+          {s.caption && <span className={styles.mcFooterTitle}>{s.caption}</span>}
+          {s.detail && <span className={styles.mcFooterDetail}>{s.detail}</span>}
+        </div>
+      </div>
+      <div className={`${styles.mcTile} ${styles.mcTile2}`}>
+        <img src={mcLaren2} alt={alt(s, 1)} className={styles.mcImg} loading="lazy" />
+      </div>
+      <div className={`${styles.mcTile} ${styles.mcTile3}`}>
+        <img src={mcLaren3} alt={alt(s, 2)} className={styles.mcImg} loading="lazy" />
+      </div>
+      <div className={`${styles.mcTile} ${styles.mcTile4}`}>
+        <img src={mcLaren4} alt={alt(s, 3)} className={styles.mcImg} loading="lazy" />
+      </div>
+    </section>
+  );
+}
+
+// ── Commercial Wraps — a compact, gapless photo grid after the "Your Brand"
+//    statement. ──
+const COMMERCIAL = [cw1, cw2, cw3, cw4, cw5];
+const CW_TILES = ['cwTile1', 'cwTile2', 'cwTile3', 'cwTile4', 'cwTile5'];
+function CommercialGallery({ section: s }) {
+  const [ref, visible] = useReveal(0.12);
+  return (
+    <section ref={ref} className={`${styles.cwGallery} ${visible ? styles.cwGalleryVisible : ''}`}>
+      {COMMERCIAL.map((src, i) => (
+        <div key={i} className={`${styles.cwTile} ${styles[CW_TILES[i]]}`}>
+          <img src={src} alt={alt(s, i)} className={styles.cwImg} loading="lazy" />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ── G-Wagon pair — matte bronze AMG build ──
+function WagonSpread({ section: s }) {
+  const [ref, visible] = useReveal(0.15);
+  return (
+    <section ref={ref} className={`${styles.wagonSpread} ${visible ? styles.wagonSpreadVisible : ''}`}>
+      <div className={styles.wagonTile}>
+        <img src={gWagon1} alt={alt(s, 0)} className={styles.wagonImg} loading="lazy" />
+      </div>
+      <div className={styles.wagonTile}>
+        <img src={gWagon2} alt={alt(s, 1)} className={styles.wagonImg} loading="lazy" />
+      </div>
+      {s.text && <span className={styles.wagonOverlayText}>{s.text}</span>}
+    </section>
+  );
+}
+
+// Built-in sections of this page, by section id. Everything else (statements,
+// process, text sections, shared parts) renders through SharedSection.
+const BUILT_IN = {
+  'photo-break': PhotoBreak,
+  brand: BrandStatement,
+  mclaren: McLarenGallery,
+  commercial: CommercialGallery,
+  'g-wagon': WagonSpread,
+};

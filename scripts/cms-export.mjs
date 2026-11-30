@@ -40,10 +40,10 @@ function fail(message) {
 async function loadSnapshot() {
   const v = `?t=${Date.now()}`;
   const imp = async (f) => import(pathToFileURL(join(GENERATED_DIR, f)).href + v);
-  const [{ ARTICLES, CATEGORIES }, { LOCATIONS }, { FOCUS_PAGES }, { SERVICE_DETAILS }, { SERVICE_FAQS }, { PAGE_SEO }, { REDIRECTS }] =
-    await Promise.all(['articles', 'locations', 'focusPages', 'serviceDetails', 'serviceFaqs', 'pageSeo', 'redirects']
+  const [{ ARTICLES, CATEGORIES }, { LOCATIONS }, { FOCUS_PAGES }, { SERVICE_DETAILS }, { SERVICE_FAQS }, { SERVICE_PAGES }, { PAGE_SEO }, { REDIRECTS }] =
+    await Promise.all(['articles', 'locations', 'focusPages', 'serviceDetails', 'serviceFaqs', 'servicePages', 'pageSeo', 'redirects']
       .map((f) => imp(`${f}.generated.js`)));
-  return { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, PAGE_SEO, REDIRECTS };
+  return { ARTICLES, CATEGORIES, LOCATIONS, FOCUS_PAGES, SERVICE_DETAILS, SERVICE_FAQS, SERVICE_PAGES, PAGE_SEO, REDIRECTS };
 }
 function check(content, imageKeys, minCounts) {
   const { errors, counts } = validateContent(content, { imageKeys, minCounts });

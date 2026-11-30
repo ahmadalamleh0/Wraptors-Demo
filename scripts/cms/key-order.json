@@ -176,5 +176,78 @@
   "service_faqs[]": [
     "q",
     "a"
+  ],
+  "service_page": [
+    "serviceName",
+    "hero",
+    "sections"
+  ],
+  "service_page.hero": [
+    "eyebrow",
+    "headline",
+    "supportingLine",
+    "description",
+    "imageAlt"
+  ],
+  "service_page.sections[]": [
+    "id",
+    "type",
+    "hidden",
+    "eyebrow",
+    "heading",
+    "blocks",
+    "kicker",
+    "statement",
+    "description",
+    "options",
+    "steps",
+    "text",
+    "items",
+    "imageAlt",
+    "imageAlts",
+    "caption",
+    "detail",
+    "label",
+    "title",
+    "note",
+    "ctaLabel",
+    "zones",
+    "layers",
+    "buttonLabel",
+    "subtitle"
+  ],
+  "service_page.sections[].steps[]": [
+    "n",
+    "title",
+    "desc"
+  ],
+  "service_page.sections[].items[]": [
+    "num",
+    "title",
+    "desc",
+    "label"
+  ],
+  "service_page.sections[].zones[]": [
+    "label",
+    "title",
+    "desc"
+  ],
+  "service_page.sections[].layers[]": [
+    "name",
+    "microns",
+    "details"
+  ],
+  "service_page.sections[].blocks[]": [
+    "kind",
+    "text",
+    "items",
+    "image",
+    "alt",
+    "decorative",
+    "links"
+  ],
+  "service_page.sections[].blocks[].links[]": [
+    "label",
+    "to"
   ]
 }
