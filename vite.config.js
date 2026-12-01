@@ -322,6 +322,14 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // A new service worker takes over as soon as it is installed, so a
+        // returning visitor gets each deploy on their next page load. The
+        // plugin's 'autoUpdate' only sets these itself when injectRegister is
+        // 'auto'; with 'script-defer' a new worker would wait until every tab
+        // of the site was closed (the old one kept serving the old app shell,
+        // and /admin/ showed the public 404 page).
+        skipWaiting: true,
+        clientsClaim: true,
         // App shell only: JS/CSS/HTML + local font files. Images are cached at
         // runtime (below) instead of precached, since the media library is
         // large and shouldn't block the initial SW install.
