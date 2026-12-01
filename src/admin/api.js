@@ -74,6 +74,13 @@ export function createApi(getToken) {
   // hook). It checks this same token with the database before doing anything.
   // action: publish | rebuild | republish_revision | restore_publication | check_live
   async function action(name, payload = {}) {
+    // Publishing exists only on the live site (its Netlify function holds the
+    // build hook). Signed in with Supabase Auth anywhere else, such as the
+    // local admin on localhost, stop here with a clear message instead of a
+    // failed request. (Local test mode still uses the Netlify stand-in.)
+    if (CONFIG.authMode === 'supabase' && !CONFIG.testAuth && window.location.hostname !== new URL(CONFIG.siteUrl).hostname) {
+      throw new ApiError(`Publishing works only from ${CONFIG.siteUrl}/admin/. Nothing was published.`, { code: 'local' });
+    }
     let res;
     try {
       res = await fetch('/api/cms-publish', {
