@@ -55,13 +55,16 @@ setup.md) and passed on privately.
 | Dashboard, activity, all content lists | ✓ | ✓ (other members shown as their role) |
 | Service pages (all 11): hero, every section's headings, copy and photo alt text; add, move and remove text sections, statements and process steps; preview (see service-pages.md) | ✓ | ✓ |
 | Service pages: hide or show a built-in section | ✓ | ✗ |
-| Articles: create, edit, change URL, archive, preview | ✓ | ✓ |
+| Articles: create, edit, change URL, preview | ✓ | ✓ |
+| Archive an article | ✓ | ✗ |
+| `noindex` (articles, locations, focus pages); unpublish a focus page | ✓ | ✗ (read-only; publishing a hidden focus page is allowed) |
 | Locations, focus pages, service sections | everything | content and SEO; slugs, studio flag, homepage order, parent page, hero media, project galleries are locked |
 | Service FAQs | add, edit, remove, reorder | add, edit, reorder |
 | Page SEO (15 fixed pages) | ✓ | ✓ |
-| Redirects | everything (legacy ones ask for the second factor again) | add, edit, turn off, archive; legacy ones read-only |
+| Redirects | everything (legacy ones ask for the second factor again) | add, edit, turn off, archive, only to wraptorsdubai.com addresses; legacy ones read-only |
 | Media | upload, alt text, delete unused | upload, alt text |
-| Publish | ✓ | ✓ |
+| Publish | ✓, no limit | ✓ after a confirmation (Netlify credits), at most **2 publish deployments per calendar day** (Asia/Dubai; failed builds don't count), and only their own changes: "Publish all" leaves other people's unpublished work for an administrator |
+| Rebuild the site | ✓ | ✗ |
 | Version history: compare | ✓ | ✓ |
 | Restore a version, put one back live, restore the whole site, delete | ✓ (second factor within 10 minutes) | ✗ |
 

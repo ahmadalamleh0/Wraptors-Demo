@@ -237,13 +237,15 @@ await test('editor may edit location SEO but not admin-only location fields', as
   denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
     [l2.id, JSON.stringify({ ...l2.data, featuredOnHomepage: !l2.data.featuredOnHomepage }), l2.current_revision_id]));
 });
-await test('editor may toggle focus-page visibility but not parent or hero media', async () => {
+await test('editor may not change focus-page parent or hero media; unpublishing needs an admin (migration 10)', async () => {
   const f = await rec('focus_page', 'porsche-ppf');
   denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
     [f.id, JSON.stringify({ ...f.data, parent: { label: 'X', path: '/services/ppf/' } }), f.current_revision_id]));
   denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
     [f.id, JSON.stringify({ ...f.data, heroMedia: 'starfield' }), f.current_revision_id]));
-  allowed(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+  denied(await as('editor', `select public.cms_save($1, $2::jsonb, $3)`,
+    [f.id, JSON.stringify({ ...f.data, published: false }), f.current_revision_id]));
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`,
     [f.id, JSON.stringify({ ...f.data, published: false }), f.current_revision_id]));
 });
 await test('editor creates articles but not locations; cannot delete', async () => {
@@ -255,7 +257,7 @@ await test('editor creates articles but not locations; cannot delete', async () 
 });
 await test('archiving refuses records other content still references (CM423)', async () => {
   const a = await rec('article', A_REFERENCED);
-  denied(await as('editor', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]), 'CM423');
+  denied(await as('admin', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]), 'CM423');
 });
 await test('validation: unknown field, wrong type, off-site canonical, slug via save, homepage SEO', async () => {
   const a = await rec('article', A1);
@@ -372,7 +374,7 @@ await test('deploy events: wrong secret refused; queued requests fold into one f
   const [first] = await sys(`select id from public.cms_publish_requests where status = 'requested'`);
   // Another queued request, which the follow-up supersedes.
   const f = await rec('focus_page', 'porsche-ppf');
-  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [f.id]);
+  await rpc1('admin', `select public.cms_request_publish(array[$1::uuid])`, [f.id]);
   allowed(await as('anon', `select public.cms_record_deploy_event($1, $2, 'building', 'dep1')`, ['s'.repeat(40), first.id]));
   const done = await rpc1('anon', `select public.cms_record_deploy_event($1, $2, 'succeeded', 'dep1')`, ['s'.repeat(40), first.id]);
   assert.ok(done.followUpRequestId);
@@ -387,9 +389,9 @@ await test('archived articles leave the export only once the archive is publishe
   await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [created.id]);
   assert.ok(await exportedData('article', A_LEAF), 'published');
   const a = await rec('article', A_LEAF);
-  allowed(await as('editor', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]));
+  allowed(await as('admin', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]));
   assert.ok(await exportedData('article', A_LEAF), 'still live until the archive is published');
-  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [a.id]);
+  await rpc1('admin', `select public.cms_request_publish(array[$1::uuid])`, [a.id]);
   assert.equal(await exportedData('article', A_LEAF), undefined);
 });
 await test('republish: one article put back to its seed version, working copy untouched', async () => {
@@ -583,7 +585,7 @@ await test('service page drafts stay out of the export until published', async (
   allowed(await svcSave('editor', p, withSection(p.data, 'ceramic-tint', { heading: 'What Is Nano-Ceramic Tint?' })));
   assert.equal((await exportedData('service_page', 'tint')).sections.find((s) => s.id === 'ceramic-tint').heading, 'What Is Ceramic Tint?');
   const p2 = await rec('service_page', 'tint');
-  await rpc1('editor', `select public.cms_request_publish(array[$1::uuid])`, [p2.id]);
+  await rpc1('admin', `select public.cms_request_publish(array[$1::uuid])`, [p2.id]);
   assert.equal((await exportedData('service_page', 'tint')).sections.find((s) => s.id === 'ceramic-tint').heading, 'What Is Nano-Ceramic Tint?');
 });
 await test('a full restore to a snapshot from before the service pages is refused', async () => {
@@ -676,6 +678,153 @@ await test('Clerk members are unaffected by migration 9', async () => {
 });
 await test('the API roles cannot read auth.sessions', async () => {
   for (const who of ['anon', 'editor']) denied(await as(who, 'select * from auth.sessions'));
+});
+
+console.log('\nEditor safeguards (migration 10)');
+// Fresh SEO editors so earlier tests don't affect the counts.
+await sys(`insert into private.cms_users (clerk_user_id, label, role) values
+  ('user_quota1', 'Quota editor', 'seo_editor'), ('user_own1', 'Own-work editor', 'seo_editor')`);
+WHO.quota = { role: 'authenticated', claims: tok('user_quota1') };
+WHO.own = { role: 'authenticated', claims: tok('user_own1') };
+const QUOTA_MSG = "You've used your 2 publishing deployments for today. To help manage our Netlify credits, you can publish again tomorrow.";
+const m10Article = async (who, slug) => {
+  allowed(await as(who, `select public.cms_create('article', $1::jsonb)`,
+    [JSON.stringify({ ...ARTICLES[3], slug, title: `M10 ${slug}`, relatedArticles: [] })]));
+  return rec('article', slug);
+};
+const counts = async () => (await sys(`select (select count(*) from public.cms_publications)::int p, (select count(*) from public.cms_publish_requests)::int q`))[0];
+const finishAll = async () => sys(`update public.cms_publish_requests set status = 'succeeded', finished_at = now() where status in ('requested', 'queued', 'building')`);
+
+await test('rebuild is admin-only', async () => {
+  denied(await as('editor', `select public.cms_request_rebuild()`));
+  denied(await as('quota', `select public.cms_request_rebuild()`));
+  allowed(await as('admin', `select public.cms_request_rebuild()`));
+  await finishAll();
+});
+await test('SEO editor: 2 publishes per day; the 3rd is refused with the agreed message and writes nothing', async () => {
+  const a1 = await m10Article('quota', 'm10-quota-1');
+  const a2 = await m10Article('quota', 'm10-quota-2');
+  const a3 = await m10Article('quota', 'm10-quota-3');
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a1.id]));
+  await finishAll();
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a2.id]));
+  await finishAll();
+  const before = await counts();
+  const r = await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a3.id]);
+  denied(r);
+  assert.equal(r.message, QUOTA_MSG);
+  assert.deepEqual(await counts(), before, 'a blocked attempt wrote a publication or request');
+  assert.equal((await rec('article', 'm10-quota-3')).state, 'draft', 'blocked article must stay unpublished');
+});
+await test('a failed publish does not count; a new calendar day (Asia/Dubai) resets the limit', async () => {
+  const a3 = await rec('article', 'm10-quota-3');
+  await sys(`update public.cms_publish_requests set status = 'failed' where id = (
+    select id from public.cms_publish_requests where requested_by = 'user_quota1' order by requested_at desc limit 1)`);
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a3.id]));
+  await finishAll();
+  const a4 = await m10Article('quota', 'm10-quota-4');
+  denied(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a4.id]));
+  // Yesterday in Dubai: move this editor's requests back 24 hours.
+  await sys(`update public.cms_publish_requests set requested_at = requested_at - interval '24 hours' where requested_by = 'user_quota1'`);
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [a4.id]));
+  await finishAll();
+  const tz = await sys(`select value #>> '{}' as tz from private.cms_settings where key = 'publish_quota_timezone'`);
+  assert.equal(tz[0].tz, 'Asia/Dubai');
+});
+await test('a publish still on its way counts (no third deploy while two are building)', async () => {
+  await sys(`update public.cms_publish_requests set requested_at = requested_at - interval '24 hours' where requested_by = 'user_quota1'`);
+  const b1 = await m10Article('quota', 'm10-quota-5');
+  const b2 = await m10Article('quota', 'm10-quota-6');
+  const b3 = await m10Article('quota', 'm10-quota-7');
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [b1.id]));
+  allowed(await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [b2.id])); // queued behind the first
+  const r = await as('quota', `select public.cms_request_publish(array[$1::uuid])`, [b3.id]);
+  denied(r); assert.equal(r.message, QUOTA_MSG);
+  await finishAll();
+});
+await test('administrators are not limited', async () => {
+  for (let i = 1; i <= 4; i++) {
+    const a = await m10Article('admin', `m10-admin-${i}`);
+    allowed(await as('admin', `select public.cms_request_publish(array[$1::uuid])`, [a.id]));
+    await finishAll();
+  }
+});
+await test("SEO editor cannot publish someone else's unfinished draft; 'Publish all' publishes only their own", async () => {
+  const mine = await m10Article('own', 'm10-own-1');
+  const theirs = await m10Article('admin', 'm10-admins-draft');
+  const r = await as('own', `select public.cms_request_publish(array[$1::uuid])`, [theirs.id]);
+  denied(r); assert.match(r.message, /unpublished work by someone else: M10 m10-admins-draft/);
+  const both = await as('own', `select public.cms_request_publish(array[$1::uuid, $2::uuid])`, [mine.id, theirs.id]);
+  denied(both);
+  const all = await rpc1('own', `select public.cms_request_publish()`);
+  assert.ok(all.leftForOthers >= 1, JSON.stringify(all));
+  assert.equal((await rec('article', 'm10-own-1')).state, 'published');
+  assert.equal((await rec('article', 'm10-admins-draft')).state, 'draft', "the admin's draft must stay unpublished");
+  await finishAll();
+});
+await test("an editor's edit on top of someone else's unpublished change is still not theirs to publish", async () => {
+  const a = await rec('article', 'm10-admins-draft');
+  allowed(await as('own', `select public.cms_save($1, $2::jsonb, $3)`,
+    [a.id, JSON.stringify({ ...a.data, excerpt: 'Edited by the SEO editor' }), a.current_revision_id]));
+  denied(await as('own', `select public.cms_request_publish(array[$1::uuid])`, [a.id]));
+  allowed(await as('admin', `select public.cms_request_publish(array[$1::uuid])`, [a.id]));
+  await finishAll();
+});
+await test('noindex: editors cannot change it on create or save (articles, locations, focus pages); admins can', async () => {
+  denied(await as('own', `select public.cms_create('article', $1::jsonb)`,
+    [JSON.stringify({ ...ARTICLES[3], slug: 'm10-noindex', title: 'M10 noindex', relatedArticles: [], noindex: true })]));
+  const a = await rec('article', 'm10-own-1');
+  const r = await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [a.id, JSON.stringify({ ...a.data, noindex: true }), a.current_revision_id]);
+  denied(r); assert.match(r.message, /noindex/);
+  allowed(await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [a.id, JSON.stringify({ ...a.data, excerpt: 'SEO tweak' }), a.current_revision_id]));
+  const l = await rec('location', LOCATIONS[1].slug);
+  denied(await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [l.id, JSON.stringify({ ...l.data, noindex: true }), l.current_revision_id]));
+  const f = await rec('focus_page', FOCUS_PAGES[1].slug);
+  denied(await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [f.id, JSON.stringify({ ...f.data, noindex: true }), f.current_revision_id]));
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`, [l.id, JSON.stringify({ ...l.data, noindex: true }), l.current_revision_id]));
+});
+await test('focus pages: editors cannot unpublish, may publish an unpublished one; admins can unpublish', async () => {
+  const f = await rec('focus_page', FOCUS_PAGES[1].slug);
+  const live = { ...f.data, published: true };
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`, [f.id, JSON.stringify(live), f.current_revision_id]));
+  const f2 = await rec('focus_page', FOCUS_PAGES[1].slug);
+  const r = await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [f2.id, JSON.stringify({ ...f2.data, published: false }), f2.current_revision_id]);
+  denied(r); assert.match(r.message, /Unpublishing a focus page/);
+  allowed(await as('admin', `select public.cms_save($1, $2::jsonb, $3)`, [f2.id, JSON.stringify({ ...f2.data, published: false }), f2.current_revision_id]));
+  const f3 = await rec('focus_page', FOCUS_PAGES[1].slug);
+  allowed(await as('own', `select public.cms_save($1, $2::jsonb, $3)`, [f3.id, JSON.stringify({ ...f3.data, published: true }), f3.current_revision_id]));
+});
+await test('archiving articles is admin-only; editors still archive redirects', async () => {
+  const a = await rec('article', 'm10-own-1');
+  const r = await as('own', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]);
+  denied(r);
+  allowed(await as('own', `select public.cms_create('redirect', $1::jsonb)`, [JSON.stringify({ from: '/m10-old-a/', to: '/services/tint/', status: 301, force: false, active: true })]));
+  const rd = await rec('redirect', '/m10-old-a/');
+  allowed(await as('own', `select public.cms_archive($1, $2)`, [rd.id, rd.current_revision_id]));
+  allowed(await as('admin', `select public.cms_archive($1, $2)`, [a.id, a.current_revision_id]));
+});
+await test('redirects: editors only to wraptorsdubai.com; admins may point elsewhere', async () => {
+  const mk = (who, from, to) => as(who, `select public.cms_create('redirect', $1::jsonb)`, [JSON.stringify({ from, to, status: 301, force: false, active: true })]);
+  const ext = await mk('own', '/m10-old-b/', 'https://example.com/');
+  denied(ext); assert.match(ext.message, /other websites need an administrator/);
+  denied(await mk('own', '/m10-old-c/', 'https://wraptorsdubai.com.evil.example/x/'));
+  allowed(await mk('own', '/m10-old-d/', '/services/ppf/'));
+  allowed(await mk('own', '/m10-old-e/', 'https://wraptorsdubai.com/services/ppf/'));
+  allowed(await mk('admin', '/m10-old-f/', 'https://example.com/'));
+  const adminExt = await rec('redirect', '/m10-old-f/');
+  denied(await as('own', `select public.cms_save($1, $2::jsonb, $3)`,
+    [adminExt.id, JSON.stringify({ ...adminExt.data, active: false }), adminExt.current_revision_id]));
+  const internal = await rec('redirect', '/m10-old-d/');
+  denied(await as('own', `select public.cms_save($1, $2::jsonb, $3)`,
+    [internal.id, JSON.stringify({ ...internal.data, to: 'https://example.com/' }), internal.current_revision_id]));
+});
+await test('Recent Activity records who published and what', async () => {
+  const pubs = await sys(`select actor, detail from public.cms_audit_log where action = 'publish' and actor in ('user_quota1', 'user_own1')`);
+  assert.ok(pubs.length >= 4, `publish entries: ${pubs.length}`);
+  const act = await rpc1('admin', `select public.cms_activity(null, 200)`);
+  assert.ok(act.some((x) => x.action === 'publish' && x.actor === 'Quota editor'), 'admin sees the editor label on publishes');
+  const asEditor = await rpc1('own', `select public.cms_activity(null, 200)`);
+  assert.ok(asEditor.some((x) => x.action === 'publish' && x.actor === 'You'), 'the editor sees their own publishes as You');
 });
 
 console.log('\nAudit trail');

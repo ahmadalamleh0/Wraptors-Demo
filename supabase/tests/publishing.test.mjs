@@ -47,7 +47,7 @@ async function rpc(fn, args = {}, auth = T.editor, key = 'test-anon-key') {
   return body;
 }
 const service = (fn, args) => rpc(fn, args, 'test-service-key', 'test-service-key');
-async function act(body, auth = T.editor, method = 'POST') {
+async function act(body, auth = T.admin, method = 'POST') {
   const res = await fetch(`${NET}/api/cms-publish`, {
     method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
     body: method === 'POST' ? JSON.stringify(body) : undefined,
@@ -67,11 +67,11 @@ async function until(check, what, ms = 30000) {
   }
 }
 const statusOf = async (id) => (await requests()).find((r) => r.id === id)?.status;
-async function editArticle(slug, field, value) {
-  const list = await rpc('cms_list_records', { p_type: 'article' });
+async function editArticle(slug, field, value, auth = T.editor) {
+  const list = await rpc('cms_list_records', { p_type: 'article' }, auth);
   const row = list.find((r) => r.key === slug);
-  const rec = await rpc('cms_get_record', { p_id: row.id });
-  await rpc('cms_save', { p_record_id: rec.id, p_data: { ...rec.data, [field]: value }, p_expected_revision: rec.revisionId });
+  const rec = await rpc('cms_get_record', { p_id: row.id }, auth);
+  await rpc('cms_save', { p_record_id: rec.id, p_data: { ...rec.data, [field]: value }, p_expected_revision: rec.revisionId }, auth);
   return rec.id;
 }
 const liveContent = async (file) => (await fetch(`${NET}/__live/content/${file}`)).text();
@@ -101,9 +101,9 @@ try {
     assert.equal((await state()).builds.length, 0);
   });
   await test('editors cannot run admin-only restores through the endpoint', async () => {
-    const r = await act({ action: 'restore_publication', publicationId: 1 });
+    const r = await act({ action: 'restore_publication', publicationId: 1 }, T.editor);
     assert.equal(r.status, 403);
-    assert.equal((await act({ action: 'republish_revision', revisionId: 1 })).status, 403);
+    assert.equal((await act({ action: 'republish_revision', revisionId: 1 }, T.editor)).status, 403);
   });
   await test('deploy events need Netlify\'s signature; unrelated deploys are ignored', async () => {
     const body = JSON.stringify({ title: 'CMS publish 00000000-0000-0000-0000-000000000000', state: 'ready', context: 'production' });
@@ -250,6 +250,57 @@ try {
   await test('check the live site again on request', async () => {
     const r = await act({ action: 'check_live' });
     assert.equal(r.status, 200);
+  });
+
+  console.log('\nSEO editor safeguards through the endpoint (migration 10)');
+  const QUOTA_MSG = "You've used your 2 publishing deployments for today. To help manage our Netlify credits, you can publish again tomorrow.";
+  const idle = () => until(async () => !(await requests()).some((q) => ['requested', 'queued', 'building'].includes(q.status)), 'no build on its way', 60000);
+  await test('an SEO editor cannot rebuild; no build starts', async () => {
+    await idle();
+    const before = (await state(20000)).builds.length;
+    const r = await act({ action: 'rebuild' }, T.editor);
+    assert.equal(r.status, 403, JSON.stringify(r.body));
+    assert.equal((await state(500)).builds.length, before);
+  });
+  await test("an SEO editor cannot publish someone else's unfinished draft; no build starts", async () => {
+    const before = (await state(20000)).builds.length;
+    const id = await editArticle(A[5], 'seoTitle', 'Admin draft | Wraptors', T.admin);
+    const r = await act({ action: 'publish', recordIds: [id] }, T.editor);
+    assert.equal(r.status, 403, JSON.stringify(r.body));
+    assert.match(r.body.message, /unpublished work by someone else/);
+    assert.equal((await state(500)).builds.length, before);
+  });
+  await test('a failed build does not count; after 2 successful publishes the 3rd is refused with the agreed message and no build', async () => {
+    await idle();
+    // 1. A publish whose build fails: does not count.
+    await sim('fail-build');
+    const f0 = await editArticle(A[6], 'excerpt', 'Editor attempt that fails');
+    const r0 = await act({ action: 'publish', recordIds: [f0] }, T.editor);
+    assert.equal(r0.status, 200, JSON.stringify(r0.body));
+    await until(async () => (await statusOf(r0.body.requestId)) === 'failed', 'failed');
+    // 2 and 3. Two successful publishes.
+    for (const [i, slug] of [[1, A[7]], [2, A[8]]]) {
+      const id = await editArticle(slug, 'seoTitle', `Editor publish ${i} | Wraptors`);
+      const r = await act({ action: 'publish', recordIds: [id] }, T.editor);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      await until(async () => ['succeeded', 'verified'].includes(await statusOf(r.body.requestId)), `publish ${i} built`);
+    }
+    // 4. The third successful attempt of the day: refused before anything happens.
+    await idle();
+    const before = (await state(20000)).builds.length;
+    const pubsBefore = (await rpc('cms_list_publications', {}, T.admin)).length;
+    const id3 = await editArticle(A[9], 'seoTitle', 'Editor publish 3 | Wraptors');
+    const r3 = await act({ action: 'publish', recordIds: [id3] }, T.editor);
+    assert.equal(r3.status, 403, JSON.stringify(r3.body));
+    assert.equal(r3.body.message, QUOTA_MSG);
+    assert.equal(r3.body.hint, 'quota');
+    assert.equal((await state(1500)).builds.length, before, 'no build for the blocked attempt');
+    assert.equal((await rpc('cms_list_publications', {}, T.admin)).length, pubsBefore, 'no publication for the blocked attempt');
+    assert.ok(!(await liveContent('articles.generated.js')).includes('Editor publish 3'), 'blocked content is not live');
+    // The admin can still publish it.
+    const ra = await act({ action: 'publish', recordIds: [id3] }, T.admin);
+    assert.equal(ra.status, 200, JSON.stringify(ra.body));
+    await until(async () => ['succeeded', 'verified'].includes(await statusOf(ra.body.requestId)), 'admin publish built');
   });
 } finally {
   await stop();

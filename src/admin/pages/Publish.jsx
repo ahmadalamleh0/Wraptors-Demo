@@ -14,7 +14,7 @@ const KIND = { seed: 'Initial import', publish: 'Publish', republish_revision: '
 const typeLabel = (t) => (t === 'redirect' ? 'Redirect' : TYPES[t]?.singular ?? t);
 
 export default function Publish() {
-  const { api, run, isAdmin } = useApp();
+  const { api, run, isAdmin, confirmPublish } = useApp();
   const [pending, setPending] = useState(null);
   const [requests, setRequests] = useState([]);
   const [pubs, setPubs] = useState([]);
@@ -48,12 +48,14 @@ export default function Publish() {
     return () => clearInterval(t);
   }, [active, api]);
 
-  const describe = (r) => (r.nothingToPublish ? { tone: 'info', text: 'Nothing to publish.' }
+  const others = (r) => (r.leftForOthers ? ` ${r.leftForOthers} change(s) by other people were left for an administrator to publish.` : '');
+  const describe = (r) => (r.nothingToPublish ? { tone: 'info', text: `Nothing of yours to publish.${others(r)}` }
     : r.status === 'duplicate' ? { tone: 'info', text: 'Already requested a moment ago.' }
       : r.status === 'queued' ? { tone: 'success', text: 'Publish requested. It builds right after the build that is running now.' }
-        : { tone: 'success', text: 'Publish requested. The website is rebuilding; this usually takes a few minutes.' });
+        : { tone: 'success', text: `Publish requested. The website is rebuilding; this usually takes a few minutes.${others(r)}` });
 
   async function publish(all) {
+    if (!(await confirmPublish())) return;
     setBusy(true); setMessage(null);
     try {
       const r = await run(() => api.publish(all ? null : [...selected], note));
@@ -150,12 +152,12 @@ export default function Publish() {
         )}
         {requests[0]?.status === 'failed' && (
           <Notice tone="info">The last build failed, so the website still shows the version before it. Nothing published is lost:
-            fix the problem named above if there is one, then rebuild.</Notice>
+            fix the problem named above if there is one, then {isAdmin ? 'rebuild' : 'ask an administrator to rebuild'}.</Notice>
         )}
         <div className="row wrap top-gap">
           {requests[0]?.status === 'succeeded' && <button type="button" className="btn btn-sm" disabled={busy} onClick={checkLive}>Check the live site</button>}
-          <button type="button" className="btn btn-sm" disabled={busy || active}
-            title={active ? 'A build is already on its way' : 'Build the website again from what is published now'} onClick={rebuild}>Rebuild the site</button>
+          {isAdmin && <button type="button" className="btn btn-sm" disabled={busy || active}
+            title={active ? 'A build is already on its way' : 'Build the website again from what is published now'} onClick={rebuild}>Rebuild the site</button>}
         </div>
       </section>
 

@@ -27,7 +27,7 @@ export default function Editor({ isNew = false }) {
 function RecordEditor({ isNew }) {
   const { type, id } = useParams();
   const navigate = useNavigate();
-  const { api, run, isAdmin } = useApp();
+  const { api, run, isAdmin, confirmPublish } = useApp();
   const schema = SCHEMAS[type];
   const meta = TYPES[type];
 
@@ -98,7 +98,8 @@ function RecordEditor({ isNew }) {
 
   const policy = rec.policy ?? {};
   const keyField = policy.keyField ?? (type === 'article' ? 'slug' : null);
-  const canEditField = (key) => Boolean(policy.canEdit) && key !== keyField
+  const adminOnlyNow = (key) => !isAdmin && (key === 'noindex' || (type === 'focus_page' && key === 'published' && rec.data?.published === true));
+  const canEditField = (key) => Boolean(policy.canEdit) && key !== keyField && !adminOnlyNow(key)
     && (policy.allFieldsEditable || (policy.editorFields ?? []).includes(key));
   const lockedTop = new Set([...Object.keys(data), ...schema.groups.flatMap((g) => g.fields.map((f) => f.key))].filter((k) => !canEditField(k)));
   const libraryAlt = (key) => media?.bundledAlts?.[key] || media?.uploads?.find((u) => u.key === key)?.altText || '';
@@ -151,7 +152,10 @@ function RecordEditor({ isNew }) {
     }
   }
 
-  const publishThis = () => act('Publish requested. The website rebuilds with this change.', () => api.publish([rec.id], ''));
+  const publishThis = async () => {
+    if (!(await confirmPublish())) return;
+    act('Publish requested. The website rebuilds with this change.', () => api.publish([rec.id], ''));
+  };
   const archive = () => window.confirm('Archive this item? It is removed from the website at the next publish, and can be restored.')
     && act('Archived. It leaves the website at the next publish.', () => api.rpc('cms_archive', { p_record_id: rec.id, p_expected_revision: rec.revisionId }));
   const unarchive = () => act('Restored from the archive.', () => api.rpc('cms_unarchive', { p_record_id: rec.id, p_expected_revision: rec.revisionId }));

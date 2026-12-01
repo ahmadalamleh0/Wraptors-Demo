@@ -48,7 +48,7 @@ export default async (req, context) => {
     const started = await triggerBuild(result.requestId);
     if (!started.started) {
       return json(502, { ...result, status: 'failed', triggerBuild: false,
-        message: `Saved as published, but the build could not start: ${started.error} Try "Rebuild the site" shortly.` });
+        message: `Saved as published, but the build could not start: ${started.error} An administrator can use "Rebuild the site" shortly.` });
     }
     return json(200, { ...result, status: 'requested', triggerBuild: false, buildStarted: true });
   }

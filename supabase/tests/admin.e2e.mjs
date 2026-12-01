@@ -252,7 +252,21 @@ await test('publish: pending changes listed, build runs, status reaches "Publish
   await go(ed.page, '/publish');
   await ed.page.getByRole('heading', { name: /Unpublished changes/ }).waitFor();
   assert.ok(await ed.page.locator('table input[type=checkbox]').count() >= 2);
+  assert.equal(await ed.page.getByRole('button', { name: 'Rebuild the site' }).count(), 0, 'editors have no Rebuild');
+  // SEO editors confirm every publish (credits warning); Cancel publishes nothing.
   await ed.page.getByRole('button', { name: 'Publish all' }).click();
+  const confirmDlg = ed.page.getByRole('dialog', { name: 'Before you publish' });
+  await confirmDlg.waitFor();
+  const dlgText = await confirmDlg.innerText();
+  for (const t of ['This will deploy your changes to the live website and consume approximately 15 Netlify credits.',
+    'shared by all 13 of our Netlify websites', 'previewed and reviewed your changes', 'publishing completed batches', 'Are you sure you want to continue?']) {
+    assert.ok(dlgText.replace(/\s+/g, ' ').includes(t), `popup is missing: ${t}`);
+  }
+  await confirmDlg.getByRole('button', { name: 'Cancel' }).click();
+  await confirmDlg.waitFor({ state: 'detached' });
+  assert.equal(await ed.page.locator('.notice', { hasText: 'Publish requested' }).count(), 0, 'Cancel must not publish');
+  await ed.page.getByRole('button', { name: 'Publish all' }).click();
+  await confirmDlg.getByRole('button', { name: 'Confirm Publish' }).click();
   await ed.page.locator('.notice', { hasText: 'Publish requested' }).waitFor();
   await ed.page.getByText('Everything saved is live.').waitFor();
   // The page refreshes the build status by itself (local Netlify stand-in).

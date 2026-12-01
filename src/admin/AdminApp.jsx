@@ -13,7 +13,7 @@ import Redirects from './pages/Redirects';
 import Media from './pages/Media';
 import Publish from './pages/Publish';
 import Activity from './pages/Activity';
-import { Notice, Spinner } from './ui';
+import { Modal, Notice, Spinner } from './ui';
 import { AppContext } from './context';
 
 function SignInPage() {
@@ -30,6 +30,26 @@ function SignInPage() {
         <SignIn routing="path" path="/admin/sign-in" fallbackRedirectUrl="/admin/" />
       </div>
     </div>
+  );
+}
+
+// Shown to SEO editors before every publish (administrators publish directly).
+function PublishConfirm({ onCancel, onConfirm }) {
+  return (
+    <Modal title="Before you publish" onClose={onCancel}
+      footer={<>
+        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn btn-primary" onClick={onConfirm}>Confirm Publish</button>
+      </>}>
+      <div className="stack">
+        <p>This will deploy your changes to the live website and consume approximately 15 Netlify credits.
+          These credits come from the monthly allowance shared by all 13 of our Netlify websites.</p>
+        <p>Please make sure you&apos;ve previewed and reviewed your changes. We recommend publishing completed batches
+          of work rather than individual edits.</p>
+        <p className="muted">You can publish up to 2 times a day.</p>
+        <p><strong>Are you sure you want to continue?</strong></p>
+      </div>
+    </Modal>
   );
 }
 
@@ -71,8 +91,14 @@ function Protected() {
   }, [status, api]);
 
   const run = useCallback((op) => withFreshMfa(op), [withFreshMfa]);
-  const value = useMemo(() => (access?.role ? { api, access, role: access.role, isAdmin: access.role === 'admin', run, refreshAccess: loadAccess } : null),
-    [api, access, run, loadAccess]);
+  // Resolves true when the publish may go ahead. SEO editors confirm first.
+  const [publishAsk, setPublishAsk] = useState(null);
+  const confirmPublish = useCallback(() => (access?.role === 'admin'
+    ? Promise.resolve(true)
+    : new Promise((resolve) => setPublishAsk({ resolve }))), [access]);
+  const answerPublish = (yes) => { publishAsk?.resolve(yes); setPublishAsk(null); };
+  const value = useMemo(() => (access?.role ? { api, access, role: access.role, isAdmin: access.role === 'admin', run, refreshAccess: loadAccess, confirmPublish } : null),
+    [api, access, run, loadAccess, confirmPublish]);
 
   if (status === 'loading') return <div className="admin-center"><Spinner /></div>;
   if (status === 'signedOut') return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
@@ -95,6 +121,7 @@ function Protected() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
+      {publishAsk && <PublishConfirm onCancel={() => answerPublish(false)} onConfirm={() => answerPublish(true)} />}
     </AppContext.Provider>
   );
 }

@@ -26,7 +26,7 @@ const isDirty = (p) => p && json(p.data) !== json(p.saved);
 
 export default function ServicePageEditor() {
   const { id } = useParams();
-  const { api, run, isAdmin } = useApp();
+  const { api, run, isAdmin, confirmPublish } = useApp();
   const [parts, setParts] = useState(null);
   const [lists, setLists] = useState({});
   const [media, setMedia] = useState(null);
@@ -140,6 +140,7 @@ export default function ServicePageEditor() {
   }
 
   async function publish() {
+    if (!(await confirmPublish())) return;
     setBusy(true); setMessage(null);
     try {
       await run(() => api.publish(pending.map((n) => parts[n].rec.id), ''));
