@@ -1,9 +1,9 @@
 // Production guard: the live site (wraptorsdubai.com) may only ever use THE
 // Wraptors CMS database (one Supabase project; there is no separate staging
-// database) and a Clerk production instance. Used by the build
-// (scripts/cms-export.mjs, the first build step, so nothing is built) and by
-// both CMS functions (so nothing is published). It reports variable NAMES
-// only, never values.
+// database), signing in with Supabase Auth or a Clerk production instance.
+// Used by the build (scripts/cms-export.mjs, the first build step, so nothing
+// is built) and by both CMS functions (so nothing is published). It reports
+// variable NAMES only, never values.
 //
 // Refused on the live site:
 //   * any Supabase project other than CMS_SUPABASE_REF, or a URL that isn't
@@ -11,7 +11,8 @@
 //   * build and admin pointing at different Supabase projects;
 //   * an anon key of another project, or a key that isn't an anon key
 //     (a service_role key in a VITE_ variable would be published);
-//   * a Clerk key that isn't a production key (pk_live_) for wraptorsdubai.com;
+//   * a Clerk key, if one is set, that isn't a production key (pk_live_) for
+//     wraptorsdubai.com. Without one the admin signs in with Supabase Auth;
 //   * CMS_SITE_URL pointing anywhere but the live site; SITE_NOINDEX=1.
 // The project ref isn't a secret: it is in every admin bundle.
 export const LIVE_HOST = 'wraptorsdubai.com';
@@ -62,8 +63,8 @@ export function liveCmsProblems(get, scope = 'build') {
       problems.push('VITE_CMS_SUPABASE_URL differs from CMS_SUPABASE_URL (the admin and the build must use the same project).');
     }
     const pk = get('VITE_CLERK_PUBLISHABLE_KEY') ?? '';
-    if (!pk.startsWith('pk_live_')) problems.push('VITE_CLERK_PUBLISHABLE_KEY is not a Clerk PRODUCTION key (pk_live_).');
-    else if (!clerkHost(pk).endsWith(`.${LIVE_HOST}`)) problems.push(`VITE_CLERK_PUBLISHABLE_KEY is a production key for another domain, not ${LIVE_HOST}.`);
+    if (pk && !pk.startsWith('pk_live_')) problems.push('VITE_CLERK_PUBLISHABLE_KEY is not a Clerk PRODUCTION key (pk_live_).');
+    else if (pk && !clerkHost(pk).endsWith(`.${LIVE_HOST}`)) problems.push(`VITE_CLERK_PUBLISHABLE_KEY is a production key for another domain, not ${LIVE_HOST}.`);
     if (get('SITE_NOINDEX') === '1') problems.push('SITE_NOINDEX=1 would take the live site out of search.');
   }
 

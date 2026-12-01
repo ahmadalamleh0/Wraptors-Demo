@@ -591,6 +591,93 @@ await test('a full restore to a snapshot from before the service pages is refuse
   await assert.rejects(sys(`insert into public.cms_publications (kind, manifest, note, created_by)
     values ('restore_snapshot', '{}'::jsonb, 'test', 'test')`), /before the service pages/);
 });
+console.log('\nSupabase Auth sessions (migration 9, alongside Clerk)');
+// Supabase Auth tokens: sub = auth user id, session_id, aal, amr. The
+// database checks the claims AND the live session row in auth.sessions.
+const SB_ADMIN = 'a0000000-0000-4000-8000-000000000001';
+const SB_EDITOR = 'a0000000-0000-4000-8000-000000000002';
+const SB_OTHER = 'a0000000-0000-4000-8000-000000000003';
+const SESS = { admin: 'b0000000-0000-4000-8000-000000000001', editor: 'b0000000-0000-4000-8000-000000000002',
+  aal1: 'b0000000-0000-4000-8000-000000000003', expired: 'b0000000-0000-4000-8000-000000000004' };
+const nowS = () => Math.floor(Date.now() / 1000);
+const sbTok = (sub, session_id, { aal = 'aal2', totpAgeMin = 1, amr } = {}) => ({
+  sub, role: 'authenticated', aud: 'authenticated', session_id, aal,
+  amr: amr ?? (aal === 'aal2' ? [{ method: 'totp', timestamp: nowS() - totpAgeMin * 60 }, { method: 'password', timestamp: nowS() - 3600 }]
+    : [{ method: 'password', timestamp: nowS() - 60 }]),
+});
+const sbAs = (claims, sql, params) => { WHO.sb = { role: 'authenticated', claims }; return as('sb', sql, params); };
+const sbAccess = async (claims) => { const r = await sbAs(claims, 'select public.get_my_cms_access() a'); allowed(r); return r.rows[0].a; };
+await sys(`insert into auth.sessions (id, user_id, aal, not_after) values
+  ($1, $4, 'aal2', null), ($2, $5, 'aal2', null), ($3, $5, 'aal1', null), ($6, $5, 'aal2', now() - interval '1 minute')`,
+[SESS.admin, SESS.editor, SESS.aal1, SB_ADMIN, SB_EDITOR, SESS.expired]);
+
+await test('members can be Supabase Auth user ids; malformed ids are refused', async () => {
+  allowed(await as('service', `select public.cms_admin_upsert_user($1, 'Owner (Supabase Auth)', 'admin')`, [SB_ADMIN]));
+  allowed(await as('service', `select public.cms_admin_upsert_user($1, 'SEO specialist (Supabase Auth)', 'seo_editor')`, [SB_EDITOR]));
+  denied(await as('service', `select public.cms_admin_upsert_user('not-a-uuid', 'x', 'admin')`), '22023');
+  denied(await as('service', `select public.cms_admin_upsert_user('A0000000-0000-4000-8000-00000000000Z', 'x', 'admin')`), '22023');
+  await assert.rejects(sys(`insert into private.cms_users (clerk_user_id, role) values ('bogus', 'admin')`), /cms_users_member_id_check/);
+});
+await test('aal2 session with a verified authenticator code: same roles as Clerk members', async () => {
+  const ed = await sbAccess(sbTok(SB_EDITOR, SESS.editor));
+  assert.equal(ed.role, 'seo_editor'); assert.equal(ed.mfaOk, true); assert.equal(ed.freshMfa, true);
+  assert.equal((await sbAccess(sbTok(SB_ADMIN, SESS.admin))).role, 'admin');
+  const draft = { ...ARTICLES[2], slug: 'test-supabase-auth-draft', title: 'Supabase Auth draft', relatedArticles: [] };
+  allowed(await sbAs(sbTok(SB_EDITOR, SESS.editor), `select public.cms_create('article', $1::jsonb)`, [JSON.stringify(draft)]));
+  denied(await sbAs(sbTok(SB_EDITOR, SESS.editor), `select public.cms_create('location', $1::jsonb)`, [JSON.stringify({ ...LOCATIONS[0], slug: 'sb-area' })]));
+  const [log] = await sys(`select actor from public.cms_audit_log where action = 'create' order by id desc limit 1`);
+  assert.equal(log.actor, SB_EDITOR, 'audit actor is the Supabase Auth user id');
+});
+await test('password only (aal1), or aal2 with no authenticator in amr: no access', async () => {
+  const a1 = await sbAccess(sbTok(SB_EDITOR, SESS.aal1, { aal: 'aal1' }));
+  assert.equal(a1.member, true); assert.equal(a1.mfaOk, false); assert.equal(a1.role, null);
+  const a = await rec('article', A1);
+  denied(await sbAs(sbTok(SB_EDITOR, SESS.aal1, { aal: 'aal1' }), `select public.cms_save($1, $2::jsonb, $3)`, [a.id, JSON.stringify(a.data), a.current_revision_id]));
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor, { amr: [{ method: 'password', timestamp: nowS() }] }))).role, null);
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor, { amr: 'totp' }))).role, null);
+});
+await test('the session must exist, be aal2, unexpired and belong to the token user', async () => {
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, 'b0000000-0000-4000-8000-0000000000ff'))).role, null, 'signed out');
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.aal1))).role, null, 'token says aal2, session is aal1');
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.expired))).role, null, 'expired session');
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.admin))).role, null, 'session of another user');
+  assert.equal((await sbAccess(sbTok(SB_OTHER, SESS.editor))).member, false, 'non-member');
+  await sys(`delete from auth.sessions where id = $1`, [SESS.editor]);
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor))).role, null, 'access ends when the session is deleted');
+  await sys(`insert into auth.sessions (id, user_id, aal) values ($1, $2, 'aal2')`, [SESS.editor, SB_EDITOR]);
+});
+await test('Clerk tokens with Supabase-style claims added cannot pass as Supabase sessions', async () => {
+  assert.equal((await sbAccess({ ...sbTok('user_editor1', SESS.editor), fva: [1, 1] })).role, null);
+  assert.equal((await sbAccess({ ...sbTok(SB_EDITOR, SESS.editor), fva: [1, 1], amr: [] })).role, null, 'fva is not consulted for a Supabase session');
+});
+await test('fresh-MFA rule: an authenticator code older than 10 minutes blocks destructive actions', async () => {
+  const d = await rec('article', 'test-supabase-auth-draft');
+  const stale = sbTok(SB_ADMIN, SESS.admin, { totpAgeMin: 11 });
+  const acc = await sbAccess(stale);
+  assert.equal(acc.role, 'admin'); assert.equal(acc.freshMfa, false);
+  const r = await sbAs(stale, `select public.cms_delete($1, $2)`, [d.id, d.current_revision_id]);
+  denied(r);
+  assert.match(r.message, /verify your second factor again/);
+  assert.equal((await sbAccess(sbTok(SB_ADMIN, SESS.admin, { totpAgeMin: 9 }))).freshMfa, true);
+  allowed(await sbAs(sbTok(SB_ADMIN, SESS.admin, { totpAgeMin: 0 }), `select public.cms_delete($1, $2)`, [d.id, d.current_revision_id]));
+});
+await test('revocation is immediate for Supabase Auth members', async () => {
+  allowed(await as('service', `select public.cms_admin_set_user_active($1, false)`, [SB_EDITOR]));
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor))).role, null);
+  allowed(await as('service', `select public.cms_admin_set_user_active($1, true)`, [SB_EDITOR]));
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor))).role, 'seo_editor');
+  allowed(await as('service', `select public.cms_admin_remove_user($1)`, [SB_EDITOR]));
+  assert.equal((await sbAccess(sbTok(SB_EDITOR, SESS.editor))).member, false);
+});
+await test('Clerk members are unaffected by migration 9', async () => {
+  assert.equal((await rpc1('editor', `select public.get_my_cms_access()`)).role, 'seo_editor');
+  assert.equal((await rpc1('editorNoMfa', `select public.get_my_cms_access()`)).role, null);
+  assert.equal((await rpc1('adminStale', `select public.get_my_cms_access()`)).freshMfa, false);
+});
+await test('the API roles cannot read auth.sessions', async () => {
+  for (const who of ['anon', 'editor']) denied(await as(who, 'select * from auth.sessions'));
+});
+
 console.log('\nAudit trail');
 await test('every change is audited and history cannot be rewritten', async () => {
   const actions = new Set((await sys(`select distinct action from public.cms_audit_log`)).map((r) => r.action));

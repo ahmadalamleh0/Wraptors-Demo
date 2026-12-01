@@ -40,7 +40,7 @@ export default function Layout({ children }) {
             <span className="whoami__role">{ROLE_LABEL[role] ?? role}</span>
           </div>
           <div className="row">
-            {auth.mode === 'clerk' && <button type="button" className="btn btn-sm btn-ghost" onClick={auth.openAccount}>Account</button>}
+            {(auth.mode === 'clerk' || auth.mode === 'supabase') && <button type="button" className="btn btn-sm btn-ghost" onClick={auth.openAccount}>Account</button>}
             <button type="button" className="btn btn-sm btn-ghost" onClick={auth.signOut}>Sign out</button>
           </div>
         </div>

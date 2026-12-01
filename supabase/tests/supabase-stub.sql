@@ -22,6 +22,17 @@ create function auth.jwt() returns jsonb language sql stable as $$
   )::jsonb;
 $$;
 grant execute on function auth.jwt() to anon, authenticated, service_role;
+-- Supabase Auth's session table (the columns migration 9 reads). Tests add
+-- rows for their Supabase Auth identities; the API roles get no access, as
+-- in a real project.
+create type auth.aal_level as enum ('aal1', 'aal2', 'aal3');
+create table auth.sessions (
+  id uuid primary key,
+  user_id uuid not null,
+  aal auth.aal_level,
+  not_after timestamptz,
+  created_at timestamptz default now()
+);
 
 create schema storage;
 grant usage on schema storage to anon, authenticated, service_role;

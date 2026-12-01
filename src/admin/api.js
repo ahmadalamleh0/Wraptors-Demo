@@ -1,5 +1,6 @@
-// Talks to the CMS database. Every call carries the signed-in person's Clerk
-// session token; the database checks role and MFA on every single call.
+// Talks to the CMS database. Every call carries the signed-in person's session
+// token (Supabase Auth or Clerk); the database checks role and MFA on every
+// single call.
 import { CONFIG } from './config';
 
 export class ApiError extends Error {

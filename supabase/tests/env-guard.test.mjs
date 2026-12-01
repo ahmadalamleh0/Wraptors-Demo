@@ -1,6 +1,7 @@
 // Production guard (netlify/lib/cms-env-guard.mjs): the live site builds and
-// publishes only with the one Wraptors CMS Supabase project and a Clerk
-// production key; any other project, or a Clerk development key, is refused.
+// publishes only with the one Wraptors CMS Supabase project, and with no Clerk
+// key (Supabase Auth) or a Clerk production key; any other project, or a
+// Clerk development key, is refused.
 // Fake values only; no network.   node supabase/tests/env-guard.test.mjs
 import { spawnSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
@@ -52,6 +53,11 @@ await test('another project and a Clerk dev key are refused, each named', () => 
   assert(has(p, 'VITE_CMS_SUPABASE_ANON_KEY is not a key of the Wraptors CMS'), 'vite anon');
   assert(has(p, 'not a Clerk PRODUCTION key'), 'clerk');
 });
+await test('no Clerk key at all (Supabase Auth sign-in) passes', () => {
+  const { VITE_CLERK_PUBLISHABLE_KEY: _unused, ...noClerk } = PROD;
+  assert(problems(noClerk).length === 0, problems(noClerk).join(' | '));
+  assert(problems({ ...noClerk, VITE_CLERK_PUBLISHABLE_KEY: '' }).length === 0, 'empty key');
+});
 await test('a Clerk development key alone is refused', () => {
   assert(has(problems({ ...PROD, VITE_CLERK_PUBLISHABLE_KEY: WRONG.VITE_CLERK_PUBLISHABLE_KEY }), 'pk_live_'), 'pk_test accepted');
 });
@@ -68,7 +74,7 @@ await test('anon key of another project, or a service_role key, is refused', () 
   assert(has(problems({ ...PROD, VITE_CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: PROD_REF, role: 'service_role' }) }), 'not an anon key'), 'service_role');
 });
 await test('missing values and malformed URLs are refused', () => {
-  assert(problems({}).length >= 4, 'empty accepted');
+  assert(problems({}).length >= 3, 'empty accepted');
   assert(has(problems({ ...PROD, CMS_SUPABASE_URL: `https://${PROD_REF}.supabase.co/rest/v1` }), 'not a https://'), 'path accepted');
 });
 await test('SITE_NOINDEX=1 and a foreign CMS_SITE_URL are refused on the live site', () => {

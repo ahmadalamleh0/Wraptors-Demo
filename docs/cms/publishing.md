@@ -1,7 +1,7 @@
 # Publishing (Phase 5)
 
 ```
-Admin "Publish"  ──POST /api/cms-publish (Clerk token)──►  Netlify function cms-publish
+Admin "Publish"  ──POST /api/cms-publish (session token)──►  Netlify function cms-publish
                                                             │ 1. database: role, MFA, queue (cms_request_publish …)
                                                             │ 2. only if accepted: POST build hook (secret, server only)
 Netlify build:  cms-export (newest publication) → vite build → admin build → prerender → cms-postbuild (writes /cms-build.json)
@@ -42,7 +42,7 @@ start a live build.
 **Production guard.** On the live site, the build's first step and both
 functions refuse to run with:
 - any Supabase project other than the CMS project;
-- a Clerk key that isn't a production (`pk_live_`) key for
+- a Clerk key, if one is set, that isn't a production (`pk_live_`) key for
   wraptorsdubai.com;
 - build and admin pointing at different projects;
 - an anon key that isn't an anon key of the same project;
@@ -52,7 +52,7 @@ A refused build stops before anything is built, so the live website stays
 as it was. A refused function publishes nothing. See
 `netlify/lib/cms-env-guard.mjs`; tests: `npm run test:cms-guard`.
 
-Do these steps after the Clerk switch (`setup.md` section 3) and once the
+Do these steps after migration 9 and the Supabase Auth settings (`setup.md` section 2) and once the
 release commit is verified, before `main` moves to that commit. Until then the
 live code doesn't use any of them.
 
@@ -100,7 +100,7 @@ live code doesn't use any of them.
    | `CMS_SUPABASE_ANON_KEY` | the CMS project's legacy anon key | Builds + Functions | no |
    | `VITE_CMS_SUPABASE_URL` | same as `CMS_SUPABASE_URL` | Builds | no |
    | `VITE_CMS_SUPABASE_ANON_KEY` | same as `CMS_SUPABASE_ANON_KEY` | Builds | no |
-   | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk **production** publishable key (`pk_live_…`) | Builds | no |
+   | `VITE_CLERK_PUBLISHABLE_KEY` | **don't set** (Supabase Auth sign-in). Only if Clerk were used: its `pk_live_…` key | Builds | no |
 
    - Don't set `CMS_SITE_URL`; the live check defaults to wraptorsdubai.com.
    - Never set `SITE_NOINDEX` on this site; the guard refuses it.

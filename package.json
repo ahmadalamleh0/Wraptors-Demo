@@ -18,10 +18,12 @@
     "cms:local": "node supabase/tests/local-api.mjs",
     "cms:netlify": "node supabase/tests/local-netlify.mjs",
     "test:cms-publish": "node supabase/tests/publishing.test.mjs",
-    "test:cms-guard": "node supabase/tests/env-guard.test.mjs"
+    "test:cms-guard": "node supabase/tests/env-guard.test.mjs",
+    "test:cms-auth-real": "node supabase/tests/auth-real.test.mjs"
   },
   "dependencies": {
     "@clerk/react": "^6.19.7",
+    "@supabase/supabase-js": "^2.120.0",
     "gsap": "^3.15.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",

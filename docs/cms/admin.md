@@ -16,7 +16,8 @@ npm run admin:dev     # http://localhost:5175/admin/
 `.env.admin.local` (git-ignored) points the admin at the stand-in and turns
 on the local test sign-in (pick admin, SEO editor, editor without MFA, or a
 non-member). The test sign-in only exists in development builds; production
-builds contain Clerk sign-in only. Restart `cms:local` to reset the data.
+builds contain the real sign-in only (Supabase Auth, or Clerk while a Clerk
+key is set). Restart `cms:local` to reset the data.
 
 Browser tests: `node supabase/tests/admin.e2e.mjs` (with both running).
 Database tests: `npm run test:cms-db`.
@@ -29,11 +30,23 @@ Builds scope:
 |---|---|
 | `VITE_CMS_SUPABASE_URL` | Supabase project URL |
 | `VITE_CMS_SUPABASE_ANON_KEY` | Supabase anon / publishable key |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key: the development instance locally, the production instance (`pk_live_`) on wraptorsdubai.com |
+| `VITE_CLERK_PUBLISHABLE_KEY` | **Leave unset** for Supabase Auth sign-in (the plan). If set, Clerk is used instead; on wraptorsdubai.com it must be a `pk_live_` key |
 | `CMS_SUPABASE_URL`, `CMS_SUPABASE_ANON_KEY` | same two Supabase values, for the build export (build.md) |
 
 All of these are public by design. No secret goes into a `VITE_` variable.
 Without them the admin shows "The CMS is not configured".
+
+## Signing in (Supabase Auth)
+
+Email + password, then a 6-digit code from an authenticator app. The first
+time (from an invitation link) the person chooses a password and sets up the
+authenticator by scanning a QR code. **Account** (bottom left) adds a second
+authenticator or changes the password. A destructive action more than 10
+minutes after the last code asks for a new code first.
+
+No email is sent by Supabase: invitations and password resets are one-time
+links made with `scripts/cms-users.mjs invite` / `reset-password` (see
+setup.md) and passed on privately.
 
 ## What each role sees and can do
 

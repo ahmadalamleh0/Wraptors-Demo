@@ -21,6 +21,8 @@ function SignInPage() {
   if (auth.status === 'signedIn') return <Navigate to="/" replace />;
   // Local testing only (testAuth.jsx, not in production builds).
   if (auth.renderTestSignIn) return auth.renderTestSignIn();
+  // Supabase Auth (supabaseAuth.jsx): password, authenticator setup or code.
+  if (auth.renderSignIn) return auth.renderSignIn();
   return (
     <div className="admin-center">
       <div className="signin-wrap">
@@ -34,7 +36,7 @@ function SignInPage() {
 function NoAccess({ access, onSignOut }) {
   let message = 'This account has not been given access to the CMS. Ask the administrator to add you.';
   if (access?.member && access.active === false) message = 'Your CMS access has been switched off. Ask the administrator if this is a mistake.';
-  else if (access?.member && !access.mfaOk) message = 'Two-step verification is required. Set it up in your account settings, then sign in again.';
+  else if (access?.member && !access.mfaOk) message = 'Two-step verification is required. Sign out and sign in again with your authenticator app.';
   return (
     <div className="admin-center">
       <div className="card signin-card">
@@ -102,7 +104,7 @@ export default function AdminApp() {
     return (
       <div className="admin-center">
         <Notice tone="error" title="The CMS is not configured">
-          This build is missing VITE_CMS_SUPABASE_URL, VITE_CMS_SUPABASE_ANON_KEY or VITE_CLERK_PUBLISHABLE_KEY.
+          This build is missing VITE_CMS_SUPABASE_URL or VITE_CMS_SUPABASE_ANON_KEY.
           See docs/cms/setup.md.
         </Notice>
       </div>

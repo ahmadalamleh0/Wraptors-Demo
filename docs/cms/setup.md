@@ -6,7 +6,7 @@ One CMS, one database, one website:
 |---|---|
 | Website | the existing Netlify site `wraptorsdubai` (wraptorsdubai.com) |
 | Supabase project | `wraptors-dubai-cms-staging` (ref `xpyorajhrshmgovpttom`). The name is historical: it is **the** CMS database. There is no second project. |
-| Clerk | development instance until go-live; then the application's **production** instance (tied to wraptorsdubai.com). Supabase trusts exactly one of them at a time (section 3). |
+| Sign-in | **Supabase Auth** in the same project: email + password + authenticator app (TOTP), free on every plan. Clerk (development instance) keeps working alongside until it is removed (section 3). |
 | Credentials on your machine | `.env.cms.local` |
 
 State (2026-12-01): all eight migrations are applied, the content is
@@ -16,8 +16,8 @@ member, with MFA. Testing without touching this database uses the local
 stand-ins (`npm run test:cms-db`, `test:cms-publish`, `cms:local`).
 
 On the live site, the production guard (`publishing.md`) refuses any other
-Supabase project and any Clerk development key before anything is built or
-published. The local scripts refuse a `.env.cms.local` that points at any
+Supabase project, and any Clerk key that isn't a production key, before
+anything is built or published. The local scripts refuse a `.env.cms.local` that points at any
 other project.
 
 The public site doesn't use Supabase or Clerk at runtime: it is built from
@@ -62,9 +62,8 @@ Secrets never go into chat, git, or a `VITE_` variable.
 Every `*.local` file is git-ignored. The local scripts read only
 `.env.cms.local`, never the shell environment, and print the project they
 work on first. `.env.admin.staging.local` runs the admin locally against
-this database with the Clerk development instance; it stops working at the
-Clerk switch (section 3), after which the admin is used on
-wraptorsdubai.com/admin/.
+this database with the Clerk development instance. Without a Clerk key the
+local admin uses Supabase Auth instead.
 
 The exact Netlify steps are in `publishing.md`.
 
@@ -88,47 +87,62 @@ Kept for reference, should the database ever need rebuilding:
    the CMS sends the key as a Bearer token, which they don't support. Leave
    legacy keys enabled.
 
-## 2. Clerk
+## 2. Sign-in: Supabase Auth
 
-One Clerk application, "Wraptors Dubai CMS", with two instances:
-- **Development** (in use now): works on any address. Invitation-only, MFA
-  required. Turn social sign-in (Google) off.
-- **Production** (go-live): tied to wraptorsdubai.com through the DNS
-  records Clerk lists (added in Netlify DNS). It only works on
-  wraptorsdubai.com. MFA on a production instance needs Clerk's Pro plan.
+Migration 9 (`20261201090000_cms_supabase_auth.sql`) lets the database
+accept Supabase Auth sessions next to Clerk's, with the same rules. A
+Supabase session only counts when, on the server:
+- its token is `aal2` (the authenticator code was verified);
+- the session still exists in `auth.sessions`, is `aal2`, unexpired, and
+  belongs to the token's user, so signing out ends access at once;
+- its `amr` claim has a `totp` entry: when the code was last entered,
+  which drives the 10-minute rule for destructive actions.
 
-Settings for the production instance, matching development:
-1. Sign-in: email + password only, no social sign-in.
-2. User & authentication > Restrictions: sign-up mode *Restricted*.
-3. User & authentication > Multi-factor: **Authenticator application
-   (TOTP)** and **Backup codes** on, **Require multi-factor
-   authentication** on. The database also refuses any session without a
-   verified second factor.
-4. dashboard.clerk.com/setup/supabase, production instance selected:
-   activate (adds the `role: authenticated` claim) and copy its **Clerk
-   domain** (`https://clerk.wraptorsdubai.com`).
+The member list, roles, revocation and audit history are unchanged; members
+are now Clerk ids (`user_…`) or Supabase Auth user ids (uuid).
 
-## 3. The Clerk switch (go-live, in one sitting)
+Supabase dashboard settings (Authentication), all free:
+1. **Sign In / Providers**: *Allow new users to sign up* **off**. Email
+   provider on (password); other providers, phone and anonymous sign-ins
+   off. *Confirm email* can stay on: invited users confirm by using the
+   link.
+2. **Multi-Factor**: *Authenticator app (TOTP)*: enrolment and
+   verification enabled (the default on hosted projects). Phone MFA off
+   (that one is paid).
+3. **URL Configuration**: Site URL `https://wraptorsdubai.com/admin/`;
+   redirect URLs `https://wraptorsdubai.com/admin/**` and, for local
+   testing, `http://localhost:5175/admin/**`.
+4. **Emails**: nothing to set up. The built-in email only reaches your
+   Supabase team; the CMS doesn't use it (links are written to a file).
 
-Supabase trusts one Clerk instance. Switching it from development to
-production is what moves the CMS to production sign-in:
+## 3. People
 
-1. Invite yourself (and later Sammy) in the **production** instance; set a
-   password and the authenticator app; copy the new `user_…` id. User ids
-   are per instance, so the development id doesn't carry over.
-2. Add the production id while the development one still works:
-   `node scripts/cms-users.mjs add user_xxxxxxxx --role admin --label "Your name" --yes`
-3. Supabase > Authentication > Sign In / Providers > Third-Party Auth >
-   Clerk: change the domain to the production Clerk domain. From now on
-   development sign-ins are refused by the database.
-4. Netlify: `VITE_CLERK_PUBLISHABLE_KEY` = the `pk_live_…` key (see
-   `publishing.md`), then deploy.
-5. Check: sign in at wraptorsdubai.com/admin/, open a record, save nothing.
-6. Remove the development id: `node scripts/cms-users.mjs list`, then
-   `remove user_… --yes`.
+Sign-up is off, so invitations are the only way in:
 
-Rollback: point Supabase's Clerk provider back at the development domain.
-The development id stays a member until step 6, so this restores access.
+```
+node scripts/cms-users.mjs invite name@example.com --role seo_editor --label "SEO specialist"        # dry run
+node scripts/cms-users.mjs invite name@example.com --role seo_editor --label "SEO specialist" --yes  # creates the account
+```
+
+`invite` creates the account, adds the membership and writes a one-time
+link to `cms-link.local` (git-ignored, never printed). Open the file, send
+the link privately, delete the file. It works once and expires after the
+Supabase email OTP expiry (1 hour by default). The person chooses a
+password, then scans the QR code with an authenticator app. Use
+`--site http://localhost:5175` for a link to the local admin.
+
+- Forgotten password: `reset-password <email> --yes` (link file again). Someone
+  with an authenticator enters a code before choosing the new password.
+- Lost authenticator: `reset-mfa <email> --yes`; they set up a new one at
+  the next sign-in. Recommend everyone adds a second authenticator
+  (Account > Add another authenticator).
+- Cut access: `deactivate <email> --yes` (immediate), or `remove`.
+- `list` shows every member with their email and authenticator status.
+
+Clerk, while it is still connected: the existing Clerk members keep working
+(`add`/`remove` with a `user_…` id). To remove Clerk later: Supabase >
+Authentication > Third-Party Auth > remove Clerk (Clerk sessions stop at
+once), then `remove` the `user_…` members, then drop `@clerk/react`.
 
 ## 4. Credentials file on your machine
 
@@ -137,24 +151,16 @@ The development id stays a member until step 6, so this restores access.
 ```
 SUPABASE_URL=https://xpyorajhrshmgovpttom.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<legacy service_role key>
-CLERK_SECRET_KEY=<optional: the Clerk instance's secret key>
+CLERK_SECRET_KEY=<optional, Clerk members only>
 ```
 
 `git check-ignore -v .env.cms.local` must print the `*.local` rule.
 
 ## 5. Users
 
-```
-node scripts/cms-users.mjs list
-node scripts/cms-users.mjs add user_yyyyyyyy --role seo_editor --label "SEO specialist"         # dry run
-node scripts/cms-users.mjs add user_yyyyyyyy --role seo_editor --label "SEO specialist" --yes   # applies
-```
-
-Invite the person in the Clerk instance Supabase currently trusts; they set
-up their own authenticator app at first sign-in. Other commands are
-`set-role`, `deactivate`, `activate` and `remove` (see the top of
-`scripts/cms-users.mjs`). The database refuses to demote, deactivate or
-remove the last active admin.
+See section 3. All commands are listed at the top of
+`scripts/cms-users.mjs`; every change is a dry run without `--yes`. The
+database refuses to demote, deactivate or remove the last active admin.
 
 ## 6. Seed (done)
 
@@ -167,6 +173,15 @@ which is expected.
 
 On the existing `wraptorsdubai` site only: see `publishing.md` for the build
 hook, deploy notifications, deploy-event secret and environment variables.
+
+## Checking sign-in for real
+
+`npm run test:cms-auth-real` runs the whole Supabase Auth flow against a
+**local** Supabase stack (Docker + `npx supabase start`, with sign-up off
+and TOTP on): invite link, password, authenticator enrolment with real
+codes, aal1 vs aal2, the 10-minute rule in real time (re-verification),
+editor permissions, deactivation, sign-out, reset-mfa and reset-password.
+It refuses any address that isn't localhost. See the top of the file.
 
 ## Checking the database rules
 
