@@ -1,19 +1,19 @@
-// Production guard (netlify/lib/cms-env-guard.mjs): the live site can never
-// build or publish with staging Supabase values or a Clerk development key.
+// Production guard (netlify/lib/cms-env-guard.mjs): the live site builds and
+// publishes only with the one Wraptors CMS Supabase project and a Clerk
+// production key; any other project, or a Clerk development key, is refused.
 // Fake values only; no network.   node supabase/tests/env-guard.test.mjs
 import { spawnSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT } from '../../scripts/cms/lib.mjs';
-import { isLiveSite, liveCmsProblems, STAGING_SUPABASE_REFS } from '../../netlify/lib/cms-env-guard.mjs';
+import { isLiveSite, liveCmsProblems, CMS_SUPABASE_REF } from '../../netlify/lib/cms-env-guard.mjs';
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const fakeJwt = (claims) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64(claims)}.c2lnbmF0dXJl`;
 const clerkKey = (kind, host) => `pk_${kind}_${Buffer.from(`${host}$`).toString('base64')}`;
-const PROD_REF = 'abcdefghijklmnopqrst';
+const PROD_REF = CMS_SUPABASE_REF;
 const OTHER_REF = 'zyxwvutsrqponmlkjihg';
-const STAGING_REF = STAGING_SUPABASE_REFS[0];
 
 const PROD = {
   CMS_SUPABASE_URL: `https://${PROD_REF}.supabase.co`,
@@ -22,11 +22,12 @@ const PROD = {
   VITE_CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: PROD_REF, role: 'anon' }),
   VITE_CLERK_PUBLISHABLE_KEY: clerkKey('live', 'clerk.wraptorsdubai.com'),
 };
-const STAGING = {
-  CMS_SUPABASE_URL: `https://${STAGING_REF}.supabase.co`,
-  CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: STAGING_REF, role: 'anon' }),
-  VITE_CMS_SUPABASE_URL: `https://${STAGING_REF}.supabase.co`,
-  VITE_CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: STAGING_REF, role: 'anon' }),
+// Another Supabase project and a Clerk development key.
+const WRONG = {
+  CMS_SUPABASE_URL: `https://${OTHER_REF}.supabase.co`,
+  CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: OTHER_REF, role: 'anon' }),
+  VITE_CMS_SUPABASE_URL: `https://${OTHER_REF}.supabase.co`,
+  VITE_CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: OTHER_REF, role: 'anon' }),
   VITE_CLERK_PUBLISHABLE_KEY: clerkKey('test', 'informed-example-1.clerk.accounts.dev'),
 };
 const problems = (vars, scope) => liveCmsProblems((n) => vars[n], scope);
@@ -40,30 +41,30 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
 const has = (list, text) => list.some((p) => p.includes(text));
 
 console.log('guard rules');
-await test('production values pass (build and functions)', () => {
+await test('the CMS project + a Clerk production key pass (build and functions)', () => {
   assert(problems(PROD).length === 0, problems(PROD).join(' | '));
   assert(problems(PROD, 'functions').length === 0, 'functions');
 });
-await test('staging values are refused, each named', () => {
-  const p = problems(STAGING);
-  assert(has(p, 'CMS_SUPABASE_URL is the STAGING'), p.join(' | '));
-  assert(has(p, 'CMS_SUPABASE_ANON_KEY belongs to the STAGING'), 'anon');
-  assert(has(p, 'VITE_CMS_SUPABASE_ANON_KEY belongs to the STAGING'), 'vite anon');
+await test('another project and a Clerk dev key are refused, each named', () => {
+  const p = problems(WRONG);
+  assert(has(p, 'CMS_SUPABASE_URL is not the Wraptors CMS'), p.join(' | '));
+  assert(has(p, 'CMS_SUPABASE_ANON_KEY is not a key of the Wraptors CMS'), 'anon');
+  assert(has(p, 'VITE_CMS_SUPABASE_ANON_KEY is not a key of the Wraptors CMS'), 'vite anon');
   assert(has(p, 'not a Clerk PRODUCTION key'), 'clerk');
 });
 await test('a Clerk development key alone is refused', () => {
-  assert(has(problems({ ...PROD, VITE_CLERK_PUBLISHABLE_KEY: STAGING.VITE_CLERK_PUBLISHABLE_KEY }), 'pk_live_'), 'pk_test accepted');
+  assert(has(problems({ ...PROD, VITE_CLERK_PUBLISHABLE_KEY: WRONG.VITE_CLERK_PUBLISHABLE_KEY }), 'pk_live_'), 'pk_test accepted');
 });
 await test("a production Clerk key for another domain is refused", () => {
   assert(has(problems({ ...PROD, VITE_CLERK_PUBLISHABLE_KEY: clerkKey('live', 'clerk.example.com') }), 'another domain'), 'accepted');
   assert(has(problems({ ...PROD, VITE_CLERK_PUBLISHABLE_KEY: clerkKey('live', 'clerk.notwraptorsdubai.com') }), 'another domain'), 'suffix trick accepted');
 });
-await test('only the staging URL, or only the admin URL, is refused', () => {
-  assert(has(problems({ ...PROD, CMS_SUPABASE_URL: STAGING.CMS_SUPABASE_URL }), 'STAGING'), 'build url');
-  assert(has(problems({ ...PROD, VITE_CMS_SUPABASE_URL: STAGING.VITE_CMS_SUPABASE_URL }), 'VITE_CMS_SUPABASE_URL differs'), 'admin url');
+await test('only the build URL, or only the admin URL, pointing elsewhere is refused', () => {
+  assert(has(problems({ ...PROD, CMS_SUPABASE_URL: WRONG.CMS_SUPABASE_URL }), 'not the Wraptors CMS'), 'build url');
+  assert(has(problems({ ...PROD, VITE_CMS_SUPABASE_URL: WRONG.VITE_CMS_SUPABASE_URL }), 'VITE_CMS_SUPABASE_URL differs'), 'admin url');
 });
 await test('anon key of another project, or a service_role key, is refused', () => {
-  assert(has(problems({ ...PROD, CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: OTHER_REF, role: 'anon' }) }), 'different Supabase project'), 'other project');
+  assert(has(problems({ ...PROD, CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: OTHER_REF, role: 'anon' }) }), 'not a key of the Wraptors CMS'), 'other project');
   assert(has(problems({ ...PROD, VITE_CMS_SUPABASE_ANON_KEY: fakeJwt({ ref: PROD_REF, role: 'service_role' }) }), 'not an anon key'), 'service_role');
 });
 await test('missing values and malformed URLs are refused', () => {
@@ -89,30 +90,30 @@ const exportRun = (vars) => spawnSync(process.execPath, [join(ROOT, 'scripts/cms
   cwd: ROOT, encoding: 'utf8', timeout: 60000,
   env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NETLIFY: 'true', CONTEXT: 'production', ...vars },
 });
-await test('live production build with staging values stops before building', () => {
-  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...STAGING });
+await test('live production build with another project + Clerk dev key stops before building', () => {
+  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...WRONG });
   const out = r.stdout + r.stderr;
   assert(r.status === 1, `exit ${r.status}`);
-  assert(out.includes('refusing a production build') && out.includes('STAGING') && out.includes('pk_live_'), out.slice(-600));
+  assert(out.includes('refusing a production build') && out.includes('not the Wraptors CMS') && out.includes('pk_live_'), out.slice(-600));
   assert(out.includes('The live website is unchanged'), 'no unchanged notice');
 });
 await test('live production build with only a Clerk dev key stops', () => {
-  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...PROD, VITE_CLERK_PUBLISHABLE_KEY: STAGING.VITE_CLERK_PUBLISHABLE_KEY });
+  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...PROD, VITE_CLERK_PUBLISHABLE_KEY: WRONG.VITE_CLERK_PUBLISHABLE_KEY });
   assert(r.status === 1 && (r.stdout + r.stderr).includes('pk_live_'), `exit ${r.status}`);
 });
 await test('live production build with SITE_NOINDEX=1 is still guarded', () => {
-  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...STAGING, SITE_NOINDEX: '1' });
+  const r = exportRun({ SITE_NAME: 'wraptorsdubai', URL: 'https://wraptorsdubai.com', ...PROD, SITE_NOINDEX: '1' });
   assert(r.status === 1 && (r.stdout + r.stderr).includes('refusing a production build'), `exit ${r.status}`);
 });
 await test('a separate SITE_NOINDEX=1 site is not guarded (staging-site safeguard kept)', () => {
   // Unreachable fake project: the export fails at the fetch, after the guard.
   const r = exportRun({ SITE_NAME: 'some-staging', URL: 'https://some-staging.netlify.app', SITE_NOINDEX: '1',
-    ...STAGING, CMS_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.invalid' });
+    ...WRONG, CMS_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.invalid' });
   assert(!(r.stdout + r.stderr).includes('refusing a production build'), 'guard ran');
 });
 await test('production builds of other sites (the local Netlify stand-in) are not guarded', () => {
   const r = exportRun({ SITE_NAME: 'local-standin', URL: 'http://localhost:54998',
-    ...STAGING, CMS_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.invalid' });
+    ...WRONG, CMS_SUPABASE_URL: 'https://aaaaaaaaaaaaaaaaaaaa.invalid' });
   assert(!(r.stdout + r.stderr).includes('refusing a production build'), 'guard ran');
 });
 await test('deploy previews and local builds are not affected', () => {
@@ -139,14 +140,14 @@ function signed(body, secret) {
   return `${h}.${c}.${createHmac('sha256', secret).update(`${h}.${c}`).digest('base64url')}`;
 }
 
-await test('cms-publish on the live site with staging values: 500, database never called', async () => {
-  setEnv(STAGING); fetched = [];
+await test('cms-publish on the live site with another project: 500, database never called', async () => {
+  setEnv(WRONG); fetched = [];
   const origError = console.error; console.error = () => {};
   const res = await publish(publishReq(), LIVE_CTX);
   console.error = origError;
   assert(res.status === 500, `status ${res.status}`);
   const body = await res.json();
-  assert(!JSON.stringify(body).includes(STAGING_REF), 'response leaks configuration');
+  assert(!JSON.stringify(body).includes(OTHER_REF), 'response leaks configuration');
   assert(fetched.length === 0, `fetched ${fetched.join(', ')}`);
 });
 await test('cms-publish on the live site with production values reaches the database', async () => {
@@ -154,8 +155,8 @@ await test('cms-publish on the live site with production values reaches the data
   await publish(publishReq(), LIVE_CTX);
   assert(fetched.some((u) => u.startsWith(`https://${PROD_REF}.supabase.co/rest/v1/rpc/`)), `fetched ${fetched.join(', ')}`);
 });
-await test('cms-deploy-event: bad signature still 401; signed event with staging values 500', async () => {
-  setEnv({ ...STAGING, CMS_NETLIFY_WEBHOOK_SECRET: 'test-secret' }); fetched = [];
+await test('cms-deploy-event: bad signature still 401; signed event with another project 500', async () => {
+  setEnv({ ...WRONG, CMS_NETLIFY_WEBHOOK_SECRET: 'test-secret' }); fetched = [];
   const body = JSON.stringify({ title: 'CMS publish 00000000-0000-0000-0000-000000000000', state: 'ready', context: 'production' });
   const bad = await deployEvent(new Request('https://wraptorsdubai.com/api/cms-deploy-event', { method: 'POST', body, headers: { 'x-webhook-signature': 'x.y.z' } }), LIVE_CTX);
   assert(bad.status === 401, `bad sig ${bad.status}`);
@@ -166,7 +167,7 @@ await test('cms-deploy-event: bad signature still 401; signed event with staging
   assert(fetched.length === 0, `fetched ${fetched.join(', ')}`);
 });
 await test('functions off the live site (local stand-in, no context) are not guarded', async () => {
-  setEnv(STAGING); fetched = [];
+  setEnv(WRONG); fetched = [];
   await publish(publishReq(), undefined);
   assert(fetched.length > 0, 'guard ran without a live context');
 });

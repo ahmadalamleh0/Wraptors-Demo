@@ -2,8 +2,8 @@
 // One-time import of the website's current content into the Wraptors CMS
 // database, as the first published snapshot.
 //
-//   node scripts/cms-seed.mjs --target staging|production          dry run: validates, reports what would happen
-//   node scripts/cms-seed.mjs --target staging|production --yes    imports
+//   node scripts/cms-seed.mjs          dry run: validates, reports what would happen
+//   node scripts/cms-seed.mjs --yes    imports
 //
 // Source of truth: the content the website builds from today (src/data,
 // through the same modules the pages import) and the legacy redirects in
@@ -12,15 +12,14 @@
 // with the same content are skipped, and a record whose CMS content differs
 // is reported and never overwritten.
 //
-// Staging and production are separate databases; each is seeded on its own
-// from the same original content. Credentials come from
-// .env.cms.<target>.local (see scripts/cms/target.mjs).
+// Credentials come from .env.cms.local (see scripts/cms/target.mjs). The
+// CMS database is already seeded (publication 2); re-running is safe.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, contentToRecords, parseRedirectsFile, validateContent, bundledImageKeys } from './cms/lib.mjs';
-import { loadTarget } from './cms/target.mjs';
+import { loadCmsDatabase } from './cms/target.mjs';
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = loadTarget();
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = loadCmsDatabase();
 const apply = process.argv.includes('--yes');
 
 const { ARTICLES, CATEGORIES } = await import('../src/data/articles.js');

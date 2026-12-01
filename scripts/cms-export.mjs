@@ -64,8 +64,8 @@ async function fetchWithRetry(url, options, tries = 3) {
 }
 
 // Production guard: a production Netlify build of the live site (Netlify's
-// SITE_NAME / URL) must use the production CMS only: never the staging
-// project, never a Clerk development key.
+// SITE_NAME / URL) must use the Wraptors CMS project and a Clerk production
+// key; anything else stops the build here.
 if (onNetlifyProduction && isLiveSite({ siteName: env.SITE_NAME, url: env.URL })) {
   const problems = liveCmsProblems((name) => env[name]);
   if (problems.length) fail(`refusing a production build with these CMS settings:\n  - ${problems.join('\n  - ')}`);

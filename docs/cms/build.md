@@ -52,33 +52,28 @@ redirect would chain or shadow a real page, one of the 15 page-SEO entries is
 missing, or fewer than the minimum records are present (all 15 legacy
 redirects must be there).
 
-## Netlify settings (per site; not yet)
+## Netlify settings (the wraptorsdubai site, Production context; not yet)
 
-Build environment variables (scope: Builds + Functions), each site with its
-**own** environment's values (staging site → staging project, production
-site → production project; see `setup.md` and `publishing.md`):
+Build environment variables (see `setup.md` and `publishing.md`):
 
-- `CMS_SUPABASE_URL` = that environment's project URL
-- `CMS_SUPABASE_ANON_KEY` = that environment's legacy anon key
+- `CMS_SUPABASE_URL` = the CMS project URL
+- `CMS_SUPABASE_ANON_KEY` = the CMS project's legacy anon key
 
 No secret is needed: the export calls `cms_export_published`, which returns
 only what the live site shows. Until these are set, **production builds of
-this branch fail on purpose**. Don't deploy it before that environment's
-database is seeded.
+this branch fail on purpose**.
 
-## Seeding the CMS (once per environment, after setup.md)
+## Seeding the CMS (done)
 
-Staging and production are separate databases, each seeded from the same
-original content:
+The one CMS database is seeded (publication 2, 101 records):
 
 ```
-node scripts/cms-seed.mjs --target staging          # dry run: validates and reports
-node scripts/cms-seed.mjs --target staging --yes    # imports the current content as publication 1
+node scripts/cms-seed.mjs          # dry run: validates and reports, changes nothing
+node scripts/cms-seed.mjs --yes    # imports only what is missing
 ```
 
-Use `--target production` for production, right before go-live, from the
-commit being deployed. Running it again imports nothing that is already
-there; a record whose CMS content differs is reported and never overwritten.
+Running it again imports nothing that is already there; a record whose CMS
+content differs is reported and never overwritten.
 
 ## Checking a build against a baseline
 

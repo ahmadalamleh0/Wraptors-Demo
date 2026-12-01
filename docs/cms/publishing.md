@@ -27,9 +27,9 @@ Netlify deploy notifications ──signed──► /api/cms-deploy-event
 
 One CMS publishes to one website: the existing Netlify site `wraptorsdubai`
 (wraptorsdubai.com), which builds `main` from GitHub. It is wired to the
-**production** Supabase project and the **production** Clerk instance
-(`setup.md`). The staging Supabase project and the Clerk development
-instance are for local testing only and are never set on Netlify.
+one CMS Supabase project (`xpyorajhrshmgovpttom`) and the **production**
+Clerk instance (`setup.md`). The Clerk development instance is never set
+on Netlify.
 
 Publishing only completes for **production** deploys:
 - `cms-deploy-event` ignores any other deploy context
@@ -41,7 +41,7 @@ start a live build.
 
 **Production guard.** On the live site, the build's first step and both
 functions refuse to run with:
-- the staging Supabase project;
+- any Supabase project other than the CMS project;
 - a Clerk key that isn't a production (`pk_live_`) key for
   wraptorsdubai.com;
 - build and admin pointing at different projects;
@@ -52,8 +52,8 @@ A refused build stops before anything is built, so the live website stays
 as it was. A refused function publishes nothing. See
 `netlify/lib/cms-env-guard.mjs`; tests: `npm run test:cms-guard`.
 
-Do these steps after the production database is seeded and the release
-commit is verified, before `main` moves to that commit. Until then the
+Do these steps after the Clerk switch (`setup.md` section 3) and once the
+release commit is verified, before `main` moves to that commit. Until then the
 live code doesn't use any of them.
 
 1. **Build settings** (unchanged): build command `npm run build`, publish
@@ -70,10 +70,10 @@ live code doesn't use any of them.
      "Deploy succeeded", "Deploy failed".
    - URL: `https://wraptorsdubai.com/api/cms-deploy-event`.
    - JWS secret token: that random secret.
-4. **Deploy secret** (production database):
-   - Run `node scripts/cms-users.mjs set-deploy-secret --target production --yes`.
+4. **Deploy secret** (CMS database):
+   - Run `node scripts/cms-users.mjs set-deploy-secret --yes`.
      It stores only a hash in the database and writes the secret to
-     `cms-deploy-secret.production.local`, without printing it.
+     `cms-deploy-secret.local`, without printing it.
    - After step 5, delete the file.
 5. **Environment variables** (Site configuration > Environment variables).
    - Use the **Production** deploy context for every variable.
@@ -95,9 +95,9 @@ live code doesn't use any of them.
    |---|---|---|---|
    | `NETLIFY_BUILD_HOOK_URL` | the build hook (step 2) | **Functions only** | yes |
    | `CMS_NETLIFY_WEBHOOK_SECRET` | the JWS secret (step 3) | **Functions only** | yes |
-   | `CMS_DEPLOY_EVENT_SECRET` | the production database's deploy secret (step 4) | **Functions only** | yes |
-   | `CMS_SUPABASE_URL` | production project URL | Builds + Functions | no |
-   | `CMS_SUPABASE_ANON_KEY` | production legacy anon key | Builds + Functions | no |
+   | `CMS_DEPLOY_EVENT_SECRET` | the CMS database's deploy secret (step 4) | **Functions only** | yes |
+   | `CMS_SUPABASE_URL` | `https://xpyorajhrshmgovpttom.supabase.co` | Builds + Functions | no |
+   | `CMS_SUPABASE_ANON_KEY` | the CMS project's legacy anon key | Builds + Functions | no |
    | `VITE_CMS_SUPABASE_URL` | same as `CMS_SUPABASE_URL` | Builds | no |
    | `VITE_CMS_SUPABASE_ANON_KEY` | same as `CMS_SUPABASE_ANON_KEY` | Builds | no |
    | `VITE_CLERK_PUBLISHABLE_KEY` | Clerk **production** publishable key (`pk_live_…`) | Builds | no |

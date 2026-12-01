@@ -1,37 +1,32 @@
-// Which CMS database a local admin script (cms-users, cms-seed) works on.
+// The CMS database the local admin scripts (cms-users, cms-seed) work on.
 //
-// Staging and production are separate Supabase projects, each with its own
-// git-ignored credentials file in the project root:
-//   .env.cms.staging.local      staging project
-//   .env.cms.production.local   production project
-// Every run must name one with --target staging|production; nothing has a
-// default, so a command can never land on the wrong database by omission.
+// There is ONE CMS database: the Supabase project the live site publishes
+// from (CMS_SUPABASE_REF in netlify/lib/cms-env-guard.mjs). Its credentials
+// are in one git-ignored file in the project root:
+//   .env.cms.local
+// The file must point at that project; any other project is refused, so a
+// stale or copied file can't send a command to the wrong database.
 //
-// Values are read from the named file only, never from the shell
-// environment, so a SUPABASE_URL left over in the terminal can't redirect a
-// command to another project.
+// Values are read from that file only, never from the shell environment, so
+// a SUPABASE_URL left over in the terminal can't redirect a command.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { CMS_SUPABASE_REF, refFromUrl } from '../../netlify/lib/cms-env-guard.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TARGETS = ['staging', 'production'];
+export const CMS_ENV_FILE = '.env.cms.local';
 
 function die(message) {
   console.error(message);
   process.exit(1);
 }
 
-export function loadTarget(argv = process.argv.slice(2)) {
-  const i = argv.indexOf('--target');
-  const target = i >= 0 ? argv[i + 1] : undefined;
-  if (!TARGETS.includes(target)) {
-    die('Say which CMS database to use: --target staging or --target production.');
-  }
-  const file = join(ROOT, `.env.cms.${target}.local`);
+export function loadCmsDatabase() {
+  const file = join(ROOT, CMS_ENV_FILE);
   if (!existsSync(file)) {
-    die(`Missing ${file}. Create it from .env.example with the ${target} project's values.`);
+    die(`Missing ${file}. Create it from .env.example with the CMS project's values.`);
   }
   const values = parseEnv(readFileSync(file, 'utf8'));
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY } = values;
@@ -54,7 +49,10 @@ export function loadTarget(argv = process.argv.slice(2)) {
     : null;
   if (problem) die(`SUPABASE_URL in ${file} is not just the project address: ${problem}. Expected: https://<project-ref>.supabase.co`);
   const { host } = url;
+  if (!local && refFromUrl(url.origin) !== CMS_SUPABASE_REF) {
+    die(`SUPABASE_URL in ${file} is not the Wraptors CMS project (${CMS_SUPABASE_REF}.supabase.co).`);
+  }
   // The project host is not secret; showing it lets you confirm the database.
-  console.log(`Target: ${target.toUpperCase()} (${host})`);
-  return { target, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY: CLERK_SECRET_KEY || undefined };
+  console.log(`CMS database: ${host}`);
+  return { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CLERK_SECRET_KEY: CLERK_SECRET_KEY || undefined };
 }

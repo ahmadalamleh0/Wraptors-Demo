@@ -1,22 +1,24 @@
-// Production guard: the live site (wraptorsdubai.com) may only ever use the
-// production CMS. Used by the build (scripts/cms-export.mjs, the first build
-// step, so nothing is built) and by both CMS functions (so nothing is
-// published). It reports variable NAMES only, never values.
+// Production guard: the live site (wraptorsdubai.com) may only ever use THE
+// Wraptors CMS database (one Supabase project; there is no separate staging
+// database) and a Clerk production instance. Used by the build
+// (scripts/cms-export.mjs, the first build step, so nothing is built) and by
+// both CMS functions (so nothing is published). It reports variable NAMES
+// only, never values.
 //
 // Refused on the live site:
-//   * the staging Supabase project (by project ref), or a URL that isn't a
-//     plain https://<ref>.supabase.co project address;
+//   * any Supabase project other than CMS_SUPABASE_REF, or a URL that isn't
+//     a plain https://<ref>.supabase.co project address;
 //   * build and admin pointing at different Supabase projects;
-//   * an anon key that belongs to another project, or that isn't an anon key
+//   * an anon key of another project, or a key that isn't an anon key
 //     (a service_role key in a VITE_ variable would be published);
 //   * a Clerk key that isn't a production key (pk_live_) for wraptorsdubai.com;
 //   * CMS_SITE_URL pointing anywhere but the live site; SITE_NOINDEX=1.
-// Staging ids aren't secrets: the project ref is in every staging admin bundle.
+// The project ref isn't a secret: it is in every admin bundle.
 export const LIVE_HOST = 'wraptorsdubai.com';
 export const LIVE_SITE_NAME = 'wraptorsdubai';
-export const STAGING_SUPABASE_REFS = ['xpyorajhrshmgovpttom'];
+export const CMS_SUPABASE_REF = 'xpyorajhrshmgovpttom'; // Supabase project "wraptors-dubai-cms-staging"
 
-const refFromUrl = (url) => /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url ?? '')?.[1] ?? null;
+export const refFromUrl = (url) => /^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/.exec(url ?? '')?.[1] ?? null;
 
 function jwtClaims(key) {
   try { return JSON.parse(Buffer.from(String(key).split('.')[1], 'base64url').toString('utf8')); } catch { return null; }
@@ -45,15 +47,14 @@ export function liveCmsProblems(get, scope = 'build') {
   const url = get('CMS_SUPABASE_URL');
   const ref = refFromUrl(url);
   if (!ref) problems.push('CMS_SUPABASE_URL is missing or not a https://<project>.supabase.co address.');
-  else if (STAGING_SUPABASE_REFS.includes(ref)) problems.push('CMS_SUPABASE_URL is the STAGING Supabase project.');
+  else if (ref !== CMS_SUPABASE_REF) problems.push('CMS_SUPABASE_URL is not the Wraptors CMS Supabase project.');
 
   const anonNames = scope === 'build' ? ['CMS_SUPABASE_ANON_KEY', 'VITE_CMS_SUPABASE_ANON_KEY'] : ['CMS_SUPABASE_ANON_KEY'];
   for (const name of anonNames) {
     const claims = jwtClaims(get(name));
     if (!claims) problems.push(`${name} is missing or not a Supabase legacy anon key.`);
     else if (claims.role !== 'anon') problems.push(`${name} is not an anon key (role "${claims.role}").`);
-    else if (STAGING_SUPABASE_REFS.includes(claims.ref)) problems.push(`${name} belongs to the STAGING Supabase project.`);
-    else if (ref && claims.ref !== ref) problems.push(`${name} belongs to a different Supabase project than CMS_SUPABASE_URL.`);
+    else if (claims.ref !== CMS_SUPABASE_REF) problems.push(`${name} is not a key of the Wraptors CMS Supabase project.`);
   }
 
   if (scope === 'build') {
