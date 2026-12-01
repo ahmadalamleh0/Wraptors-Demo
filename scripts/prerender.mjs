@@ -254,6 +254,29 @@ async function main() {
       if (url.origin === BASE && url.pathname.startsWith('/assets/')) scriptsLoaded.add(url.pathname);
     });
 
+    // Opens a page and waits until the app has really rendered it: #root has
+    // content and the page has its <h1> (every page, the 404 included, has
+    // one). A slow build machine once saved the empty app shell for a route
+    // (homepage title and canonical, no content). Up to 2 attempts; if the
+    // page still hasn't rendered, this throws, the route counts as failed and
+    // the build fails, so Netlify keeps the previous deploy live.
+    const RENDER_TIMEOUT = 15000;
+    async function openRendered(url) {
+      for (let attempt = 1; ; attempt++) {
+        const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+        try {
+          await page.waitForFunction(() => {
+            const root = document.getElementById('root');
+            return Boolean(root && root.children.length > 0 && document.querySelector('h1'));
+          }, null, { timeout: RENDER_TIMEOUT });
+          return response;
+        } catch {
+          if (attempt >= 2) throw new Error(`did not render (empty app shell after 2 attempts of ${RENDER_TIMEOUT / 1000}s)`);
+          console.warn(`[prerender] ${url} had not rendered after ${RENDER_TIMEOUT / 1000}s; trying once more`);
+        }
+      }
+    }
+
     let successCount = 0;
     const failures = [];
     const sitemapUrls = [];
@@ -262,7 +285,7 @@ async function main() {
     for (const route of routes) {
       try {
         scriptsLoaded.clear();
-        const response = await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle', timeout: 30000 });
+        const response = await openRendered(`${BASE}${route}`);
         if (!response || !response.ok()) {
           throw new Error(`HTTP ${response ? response.status() : 'no response'}`);
         }
@@ -304,7 +327,7 @@ async function main() {
     // public/_redirects points every unmatched request at this file with
     // a real 404 status.
     try {
-      await page.goto(`${BASE}/__prerender-404-sentinel__`, { waitUntil: 'networkidle', timeout: 30000 });
+      await openRendered(`${BASE}/__prerender-404-sentinel__`);
       await page.waitForTimeout(150);
       const html404 = finalizeHead(await page.content(), entryStyles);
       writeFileSync(join(DIST, '404.html'), html404);
