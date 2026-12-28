@@ -28,15 +28,8 @@
   X-Robots-Tag: noindex
   Cache-Control: no-cache
 
-# PPF landing pages (docs/PPF-LANDING-PAGES.md): scripts have content-hashed
-# names; photos, fonts and icons don't, so they are cached for a week only.
-/ppf-assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/ppf-media/*
-  Cache-Control: public, max-age=604800
-
-# /ppf-dubai-whatsapp/ is built on its own (ppf-dubai-whatsapp-premium); its
-# scripts and styles have content-hashed names, the rest keeps the default.
+# /ppf-dubai-whatsapp/ (docs/PPF-LANDING-PAGES.md) is built on its own
+# (ppf-dubai-whatsapp-premium); its scripts and styles have content-hashed
+# names, the rest keeps the default.
 /ppf-dubai-whatsapp/assets/*
   Cache-Control: public, max-age=31536000, immutable

@@ -287,11 +287,11 @@ export default defineConfig({
       // SVGs excluded: svgo isn't installed, and the site's SVGs (brand
       // logos, icons) are already small — raster photos are the real
       // payload here.
-      // The PPF landing pages' photos (public/ppf-*/, docs/PPF-LANDING-PAGES.md)
-      // are already encoded by their own builds; re-encoding them would only
-      // lose quality. `test` sees the path, `exclude` only the file name, so
-      // those folders are skipped here.
-      test: /^(?!(?:.*[\\/])?ppf-[^\\/]+[\\/]).*\.(jpe?g|png|webp)$/i,
+      // The PPF WhatsApp landing page's photos (public/ppf-dubai-whatsapp/,
+      // docs/PPF-LANDING-PAGES.md) are already encoded by its own build;
+      // re-encoding them would only lose quality. `test` sees the path,
+      // `exclude` only the file name, so that folder is skipped here.
+      test: /^(?!(?:.*[\\/])?ppf-dubai-whatsapp[\\/]).*\.(jpe?g|png|webp)$/i,
       // srcset copies are already encoded once by responsiveSrcset above.
       exclude: /\.srcset-\d+-/,
       jpg: { quality: 78, mozjpeg: true },
@@ -346,11 +346,11 @@ export default defineConfig({
         // otherwise a returning visitor sees the React 404 page for them.
         // The CMS admin (/admin, its own build) always comes from the network,
         // never from this public app shell.
-        // The PPF landing pages (/ppf-*, built separately: docs/PPF-LANDING-PAGES.md)
-        // and their form endpoint (/api/*) always come from the network too.
-        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i, /^\/admin(\/|$)/, /^\/ppf-/, /^\/api\//],
-        // ...and aren't precached, so visitors of the main site don't download them.
-        globIgnores: ['**/node_modules/**/*', 'ppf-*/**'],
+        // The PPF WhatsApp landing page (built separately: docs/PPF-LANDING-PAGES.md)
+        // always comes from the network too...
+        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i, /^\/admin(\/|$)/, /^\/ppf-dubai-whatsapp(\/|$)/],
+        // ...and isn't precached, so visitors of the main site don't download it.
+        globIgnores: ['**/node_modules/**/*', 'ppf-dubai-whatsapp/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {

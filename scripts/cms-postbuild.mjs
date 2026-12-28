@@ -21,15 +21,15 @@ if (!existsSync(join(DIST, 'index.html'))) {
 // ── 1. _redirects ─────────────────────────────────────────────────────────────
 // The CMS admin is its own app: every /admin/ address loads its page.
 const ADMIN_RULES = existsSync(join(DIST, 'admin', 'index.html')) ? ['/admin/*  /admin/index.html  200'] : [];
-// The PPF landing pages (public/ppf-*, docs/PPF-LANDING-PAGES.md) answer only at
-// their folder address: /ppf-dubai/index.html redirects to /ppf-dubai/.
-// Forced (!), because the file exists; before the 404 catch-all.
-const PPF_RULES = ['ppf-dubai', 'ppf-dubai-whatsapp', 'ppf-privacy']
+// The PPF WhatsApp landing page (public/ppf-dubai-whatsapp, docs/PPF-LANDING-PAGES.md)
+// answers only at its folder address: /ppf-dubai-whatsapp/index.html redirects
+// to /ppf-dubai-whatsapp/. Forced (!), because the file exists; before the 404 catch-all.
+const PPF_RULES = ['ppf-dubai-whatsapp']
   .filter((page) => existsSync(join(DIST, page, 'index.html')))
   .map((page) => `/${page}/index.html  /${page}/  301!`);
 const redirectsText = renderRedirects(REDIRECTS, [...ADMIN_RULES, ...PPF_RULES]);
 writeFileSync(join(DIST, '_redirects'), redirectsText);
-log(`_redirects: ${REDIRECTS.length} rules${ADMIN_RULES.length ? ' + admin rewrite' : ''}${PPF_RULES.length ? ` + ${PPF_RULES.length} PPF page rules` : ''} + 404 catch-all`);
+log(`_redirects: ${REDIRECTS.length} rules${ADMIN_RULES.length ? ' + admin rewrite' : ''}${PPF_RULES.length ? ` + PPF page rule` : ''} + 404 catch-all`);
 
 // ── 1b. /cms-build.json: which publication this build contains, so the CMS
 // can confirm a publish really is what the live site serves.
