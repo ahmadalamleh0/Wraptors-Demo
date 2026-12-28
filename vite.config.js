@@ -287,10 +287,11 @@ export default defineConfig({
       // SVGs excluded: svgo isn't installed, and the site's SVGs (brand
       // logos, icons) are already small — raster photos are the real
       // payload here.
-      // The PPF landing pages' photos (public/ppf-media/) are already encoded by
-      // their own build; re-encoding them would only lose quality. `test` sees
-      // the path, `exclude` only the file name, so the folder is skipped here.
-      test: /^(?!(?:.*[\\/])?ppf-media[\\/]).*\.(jpe?g|png|webp)$/i,
+      // The PPF landing pages' photos (public/ppf-*/, docs/PPF-LANDING-PAGES.md)
+      // are already encoded by their own builds; re-encoding them would only
+      // lose quality. `test` sees the path, `exclude` only the file name, so
+      // those folders are skipped here.
+      test: /^(?!(?:.*[\\/])?ppf-[^\\/]+[\\/]).*\.(jpe?g|png|webp)$/i,
       // srcset copies are already encoded once by responsiveSrcset above.
       exclude: /\.srcset-\d+-/,
       jpg: { quality: 78, mozjpeg: true },
