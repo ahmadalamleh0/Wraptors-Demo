@@ -287,7 +287,10 @@ export default defineConfig({
       // SVGs excluded: svgo isn't installed, and the site's SVGs (brand
       // logos, icons) are already small — raster photos are the real
       // payload here.
-      test: /\.(jpe?g|png|webp)$/i,
+      // The PPF landing pages' photos (public/ppf-media/) are already encoded by
+      // their own build; re-encoding them would only lose quality. `test` sees
+      // the path, `exclude` only the file name, so the folder is skipped here.
+      test: /^(?!(?:.*[\\/])?ppf-media[\\/]).*\.(jpe?g|png|webp)$/i,
       // srcset copies are already encoded once by responsiveSrcset above.
       exclude: /\.srcset-\d+-/,
       jpg: { quality: 78, mozjpeg: true },
@@ -342,7 +345,11 @@ export default defineConfig({
         // otherwise a returning visitor sees the React 404 page for them.
         // The CMS admin (/admin, its own build) always comes from the network,
         // never from this public app shell.
-        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i, /^\/admin(\/|$)/],
+        // The PPF landing pages (/ppf-*, built separately: docs/PPF-LANDING-PAGES.md)
+        // and their form endpoint (/api/*) always come from the network too.
+        navigateFallbackDenylist: [/\/[^/?#]+\.[a-z0-9]+$/i, /^\/admin(\/|$)/, /^\/ppf-/, /^\/api\//],
+        // ...and aren't precached, so visitors of the main site don't download them.
+        globIgnores: ['**/node_modules/**/*', 'ppf-*/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
